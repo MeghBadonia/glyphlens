@@ -1,4 +1,5 @@
 //! The window, in the style of meghbadonia.com: black, a line grid, Audiowide, hairline cells.
+use crate::capture::Screen;
 use crate::claude::{Answer, Sure};
 use crate::icons::{self, Icon};
 use crate::shapes::*;
@@ -32,6 +33,7 @@ pub const GAPS: [(u64, &str); 3] = [(3, "Instant"), (10, "Every 10s"), (30, "Eve
 
 enum Stage {
     Picking,
+    Choose(Vec<Screen>),
     Waiting,
     NoQuestion,
     Error(String),
@@ -107,6 +109,7 @@ impl App {
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Picking => self.stage = Stage::Picking,
+                Msg::Choose(v) => self.stage = Stage::Choose(v),
                 Msg::Watching => self.stage = if self.history.is_empty() { Stage::Waiting } else { Stage::Show },
                 Msg::Busy(b) => {
                     self.busy = b;
@@ -364,6 +367,53 @@ impl App {
         self.text(ui, now, hash((key, sub)), 0.35, sub, FontFamily::Proportional, r, (11.0, 17.0), SOFT);
     }
 
+    /// List of monitors, for systems without a share dialog of their own.
+    fn choose(&mut self, ui: &Ui, now: f64, list: &[Screen], body: Rect) {
+        let key = hash("choose");
+        let pad = (body.width() * 0.045).clamp(16.0, 56.0);
+        self.heading(ui, now, key, 0.0, "Which screen has the questions?", pos2(body.left() + pad, body.top() + 26.0), 1.0);
+        let area = Rect::from_min_max(pos2(body.left() + pad, body.top() + 66.0), pos2(body.right() - pad, body.bottom() - 24.0));
+        let cols = (list.len() as f32).min((area.width() / 240.0).floor().max(1.0));
+        let rows = (list.len() as f32 / cols).ceil();
+        let size = vec2(area.width() / cols, (area.height() / rows).min(300.0));
+        let mut picked = None;
+        for (i, m) in list.iter().enumerate() {
+            let at = area.min + vec2((i as f32 % cols) * size.x, (i as f32 / cols).floor() * size.y);
+            let r = Rect::from_min_size(at, size);
+            let res = ui.interact(r, Id::new(("screen", m.id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            let h = ui.ctx().animate_bool_with_time_and_easing(Id::new(("screen", m.id, "h")), res.hovered(), 0.25, ease);
+            let p = ease(self.appear(now, hash((key, m.id)), 0.08 * i as f64, 0.7));
+            ui.painter().rect_filled(r, 0.0, gray(24.0 * h));
+            ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0_f32, LINE.gamma_multiply(p)), StrokeKind::Middle);
+            ui.painter().line_segment([r.left_bottom(), pos2(r.left() + r.width() * h, r.bottom())], Stroke::new(2.0_f32, TEXT.gamma_multiply(h)));
+            // Number traced on arrival, filled on hover.
+            let g = self.type_.glyph(char::from_digit(i as u32 + 1, 10).unwrap_or('+'));
+            let big = (r.height() * 0.5).min(r.width() * 0.45);
+            let base = pos2(r.left() + 24.0 - g.ink.left() * big, r.top() + 26.0 + self.type_.cap * big);
+            if h > 0.0 {
+                g.paint_fill(ui.painter(), base, big, gray(245.0 * h));
+            }
+            g.paint_line(ui.painter(), base, big, p, 1.8, TEXT);
+            let text = r.width() - 48.0;
+            let line = |s: String, size: f32, fam: FontFamily| {
+                let mut j = text::LayoutJob::simple_singleline(s, FontId::new(size, fam), Color32::PLACEHOLDER);
+                j.wrap = text::TextWrapping::truncate_at_width(text);
+                ui.fonts(|f| f.layout_job(j))
+            };
+            let info = format!("{} x {}{}", m.size.0, m.size.1, if m.main { ", main screen" } else { "" });
+            ui.painter().galley(pos2(r.left() + 24.0, r.bottom() - 66.0), line(m.name.clone(), 17.0, display()), TEXT.gamma_multiply(p));
+            ui.painter().galley(pos2(r.left() + 24.0, r.bottom() - 40.0), line(info, 13.0, FontFamily::Proportional), SOFT.gamma_multiply(p));
+            const NUMS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+            if res.clicked() || NUMS.get(i).is_some_and(|k| ui.input(|s| s.key_pressed(*k))) {
+                picked = Some(m.id);
+            }
+        }
+        if let Some(id) = picked {
+            self.seen.clear();
+            self.send(Cmd::Pick(id));
+        }
+    }
+
     /// Huge, almost invisible word in the corner.
     fn ghost(&mut self, ui: &Ui, now: f64, body: Rect) {
         let word = match (self.busy, self.paused) {
@@ -451,7 +501,7 @@ impl App {
             (Busy::Checking, _) => "Double-checking",
             (_, true) => "Paused",
             _ if err => "Problem",
-            _ if matches!(self.stage, Stage::Picking) => "Choose a screen",
+            _ if matches!(self.stage, Stage::Picking | Stage::Choose(_)) => "Choose a screen",
             _ => "Watching",
         };
         let p = ease(self.appear(now, hash((st, self.ghost.1 as i64)), 0.0, 0.5));
@@ -791,7 +841,7 @@ impl eframe::App for App {
             let y = body.top() + (body.height() + 200.0) * smooth((now / 1.9).fract() as f32);
             grid(ui.painter(), body, self.mouse, spot, (on > 0.0).then_some((y, on)));
             let coding = matches!(self.stage, Stage::Show) && self.live.as_ref().or(self.history.get(self.at)).is_some_and(|a| !a.code.is_empty());
-            if !coding {
+            if !coding && !matches!(self.stage, Stage::Choose(_)) {
                 self.ghost(ui, now, body);
             }
             if on > 0.0 && y < body.bottom() {
@@ -813,6 +863,10 @@ impl eframe::App for App {
                 * (1.0 - 0.45 * ctx.animate_bool_with_time(Id::new("rest"), self.paused, 0.4));
             match &self.stage {
                 Stage::Picking => self.hero(ui, now, "Start", "Choose", "a screen", "Pick the monitor to watch in your desktop's share dialog.", body, fade),
+                Stage::Choose(v) => {
+                    let v = v.clone();
+                    self.choose(ui, now, &v, body)
+                }
                 Stage::Waiting => self.hero(ui, now, "Live", "Looking", "closely", "The first answer will appear here.", body, 1.0),
                 Stage::NoQuestion => self.hero(ui, now, "Live", "Nothing", "to answer", "No question on the shared screen. Still watching.", body, fade),
                 Stage::Error(e) => {
@@ -842,7 +896,9 @@ impl eframe::App for App {
             }
             self.tooltip(ui, now, w);
             ui.painter().rect_stroke(w, 0.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
-            self.edges(ctx, w);
+            if !cfg!(target_os = "macos") {
+                self.edges(ctx, w); // macOS resizes the window itself
+            }
         });
         // Draw at full rate only while something moves. Otherwise wake just to blink the dot.
         if self.moving || self.busy != Busy::No {

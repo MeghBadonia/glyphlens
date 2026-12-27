@@ -1,5 +1,5 @@
 //! Watches the screen and decides when to ask Claude.
-use crate::capture::{self, changed, fingerprint, Capture};
+use crate::capture::{self, changed, fingerprint, Begin, Capture, Screen};
 use crate::claude::{Answer, Event, Job, Reply, Request, Sure};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -15,6 +15,8 @@ pub enum Cmd {
     Model(String),
     Gap(Duration),
     Share,
+    /// Watch the monitor with this id.
+    Pick(u32),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -26,6 +28,7 @@ pub enum Busy {
 
 pub enum Msg {
     Picking,
+    Choose(Vec<Screen>),
     Watching,
     Busy(Busy),
     Pages(usize),
@@ -57,6 +60,7 @@ struct Running {
 pub fn run(s: Setup, rx: Receiver<Cmd>, send: impl Fn(Msg)) {
     let mut cap: Option<Capture> = None;
     let mut share = s.image.is_none();
+    let mut pick: Option<u32> = None;
     if !share {
         send(Msg::Watching);
     }
@@ -72,20 +76,23 @@ pub fn run(s: Setup, rx: Receiver<Cmd>, send: impl Fn(Msg)) {
     let mut job: Option<Running> = None;
     let mut force: Option<bool> = None; // Some(deep)
     loop {
-        if share {
+        if share || pick.is_some() {
             share = false;
-            job = None;
-            cap = None;
-            frame = None;
+            (job, cap, frame) = (None, None, None);
             (now_fp, done_fp) = (vec![], vec![]);
             send(Msg::Busy(Busy::No));
             send(Msg::Picking);
-            match capture::start() {
-                Ok(c) => {
+            let got = match pick.take() {
+                Some(id) => capture::start(id).map(Begin::Started),
+                None => capture::begin(),
+            };
+            match got {
+                Ok(Begin::Started(c)) => {
                     cap = Some(c);
                     hold = None;
                     send(Msg::Watching);
                 }
+                Ok(Begin::Choose(v)) => send(Msg::Choose(v)),
                 Err(e) => send(Msg::Error(format!("{e:#}\nPress W to choose a screen."))),
             }
         }
@@ -109,6 +116,10 @@ pub fn run(s: Setup, rx: Receiver<Cmd>, send: impl Fn(Msg)) {
             Ok(Cmd::Gap(g)) => gap = g,
             Ok(Cmd::Share) => {
                 share = s.image.is_none();
+                continue;
+            }
+            Ok(Cmd::Pick(id)) => {
+                pick = Some(id);
                 continue;
             }
             Err(RecvTimeoutError::Timeout) => {}

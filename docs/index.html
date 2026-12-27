@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Glyphlens: answers from your other screen</title>
-<meta name="description" content="A small Linux app that watches one of your monitors and answers the question on it, in giant letters.">
+<meta name="description" content="A small app for Windows, macOS and Linux that watches one of your monitors and answers the question on it, in giant letters.">
 <meta property="og:title" content="Glyphlens">
 <meta property="og:description" content="Watches one of your monitors and answers the question on it, in giant letters.">
 <meta property="og:image" content="https://meghbadonia.github.io/glyphlens/assets/multiple.png">
@@ -58,6 +58,15 @@ h3{font-size:17px;margin-bottom:10px}
 .steps{display:grid;grid-template-columns:minmax(0,1fr);gap:34px}
 .steps h3{font-size:19px}
 .steps p{color:var(--soft);max-width:42em}
+.os{margin-top:18px;font-size:14px}
+.os+.code{margin-top:8px}
+h4{font:400 20px Audiowide,system-ui,sans-serif}
+.get{display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0 20px;border:1px solid var(--line)}
+.get>div{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:26px 24px 28px}
+.get>div+div{border-left:1px solid var(--line)}
+.get>.here{background:#141414;box-shadow:inset 0 2px #f5f5f5}
+.get .btn{margin-top:auto}
+.get .more a{margin-right:10px}
 .code{display:flex;align-items:stretch;margin-top:14px;border:1px solid var(--line);background:#0a0a0a}
 .code pre{flex:1;min-width:0;overflow-x:auto;padding:18px 20px;font:14px/1.6 ui-monospace,"JetBrains Mono",monospace}
 .code button{flex:none;width:92px;border:0;border-left:1px solid var(--line);background:none;color:var(--soft);font:12px Audiowide,sans-serif;cursor:pointer;transition:background .2s,color .2s}
@@ -67,7 +76,7 @@ h3{font-size:17px;margin-bottom:10px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:20px 56px;color:var(--soft)}
 .two h3{color:var(--text)}
 footer{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;margin-top:96px;padding:28px var(--pad);border-top:1px solid var(--line);font-size:14px;color:var(--soft)}
-@media(max-width:820px){.grid{grid-template-columns:1fr}.shots,.two{grid-template-columns:1fr}section{padding-top:64px}nav a.opt{display:none}.code button{width:72px}}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.shots,.two{grid-template-columns:1fr}section{padding-top:64px}.get{grid-template-columns:1fr}.get>div+div{border-left:0;border-top:1px solid var(--line)}nav a.opt{display:none}.code button{width:72px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -108,12 +117,19 @@ footer{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;m
     <h2>Install</h2>
     <div class="wrap steps">
       <div><h3>First, Claude Code</h3><p>Glyphlens gets its answers through your own Claude plan. Skip this if <code>claude</code> already works in your terminal. Otherwise, install it, then run <code>claude</code> to sign in.</p>
-        <div class="code"><pre>curl -fsSL https://claude.ai/install.sh | bash</pre><button type="button">Copy</button></div></div>
-      <div><h3>On Fedora 40 or newer</h3><p>This also installs what screen capture needs.</p>
-        <div class="code"><pre>sudo dnf install https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm</pre><button type="button">Copy</button></div></div>
-      <div><h3>On other Linux distributions</h3><p>For 64-bit Intel or AMD with glibc 2.39 or newer, such as Ubuntu 24.04. No root needed.</p>
-        <div class="code"><pre>curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh | sh</pre><button type="button">Copy</button></div></div>
-      <p class="note">Then open Glyphlens from your app menu and pick the monitor to watch. The <a href="https://github.com/MeghBadonia/glyphlens#readme">README</a> has every shortcut, updating, removing and building from source.</p>
+        <p class="os">macOS and Linux</p><div class="code"><pre>curl -fsSL https://claude.ai/install.sh | bash</pre><button type="button">Copy</button></div>
+        <p class="os">Windows, in PowerShell</p><div class="code"><pre>irm https://claude.ai/install.ps1 | iex</pre><button type="button">Copy</button></div></div>
+      <div><h3>Then, Glyphlens</h3>
+        <div class="get">
+          <div data-os="windows"><h4>Windows</h4><p>10 or 11</p><a class="btn" href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-windows-x64-setup.exe">Installer .exe</a><p class="more"><a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-windows-x64.exe">Portable</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-windows-arm64-setup.exe">ARM installer</a></p></div>
+          <div data-os="mac"><h4>macOS</h4><p>11 or newer, Apple silicon and Intel</p><a class="btn" href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-macos.dmg">Download .dmg</a></div>
+          <div data-os="linux"><h4>Linux</h4><p>Fedora, Debian, Ubuntu, Arch and more</p><p class="more"><a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm">.rpm</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-amd64.deb">.deb</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-archlinux-x86_64.pkg.tar.gz">.pkg.tar.gz</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-linux-x86_64.tar.gz">.tar.gz</a></p><p class="more">ARM: <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-aarch64.rpm">.rpm</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-arm64.deb">.deb</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-linux-aarch64.tar.gz">.tar.gz</a></p></div>
+        </div>
+        <p>Windows and macOS warn you the first time, because the app isn't signed with a paid certificate. On Windows, choose More info, then Run anyway. On a Mac, go to System Settings, Privacy &amp; Security, and choose Open Anyway, then allow Screen Recording.</p></div>
+      <div><h3>Or, on Linux, from the terminal</h3>
+        <p class="os">Fedora</p><div class="code"><pre>sudo dnf install https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm</pre><button type="button">Copy</button></div>
+        <p class="os">Any other distribution, without root</p><div class="code"><pre>curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh | sh</pre><button type="button">Copy</button></div></div>
+      <p class="note">Open Glyphlens from your app menu and pick the monitor to watch. The <a href="https://github.com/MeghBadonia/glyphlens#readme">README</a> has every shortcut, updating, removing and building from source.</p>
     </div>
   </section>
   <section>
@@ -132,6 +148,8 @@ document.querySelectorAll('.code button').forEach(b=>b.addEventListener('click',
   try{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Copied'}
   catch{getSelection().selectAllChildren(b.previousElementSibling);b.textContent='Selected'}
   setTimeout(()=>b.textContent='Copy',1600)}));
+const ua=navigator.userAgent,os=/Android|iPhone|iPad/.test(ua)?'':/Windows/.test(ua)?'windows':/Mac/.test(ua)?'mac':/Linux/.test(ua)?'linux':'';
+if(os)document.querySelector(`[data-os=${os}]`).classList.add('here');
 if(matchMedia('(prefers-reduced-motion:reduce)').matches)document.querySelector('video').pause();
 </script>
 </body>

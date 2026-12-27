@@ -1,6 +1,6 @@
 [package]
 name = "glyphlens"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Watches one of your monitors and answers the question on it, using Claude"
 authors = ["Megh Badonia"]
@@ -12,13 +12,28 @@ publish = false
 [dependencies]
 anyhow = "1"
 base64 = "0.22"
-eframe = { version = "0.31", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 lyon_tessellation = "1"
 ttf-parser = "0.25"
-libc = "0.2"
 serde_json = "1"
+
+[target.'cfg(not(windows))'.dependencies]
+eframe = { version = "0.31", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
+
+# Windows draws with DirectX 12: OpenGL drivers there are often missing or broken.
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "0.31", default-features = false, features = ["wgpu", "default_fonts"] }
+wgpu = { version = "24", default-features = false, features = ["dx12"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 zbus = "5"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+xcap = { version = "0.11", default-features = false }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [profile.release]
 strip = true
@@ -30,11 +45,25 @@ panic = "abort"
 [profile.release.package.image]
 opt-level = 3
 
+[package.metadata.deb]
+maintainer = "Megh Badonia <MeghBadonia@users.noreply.github.com>"
+section = "utils"
+license-file = ["LICENSE", "0"]
+extended-description = "Put a practice question on one monitor. Glyphlens reads it from the other and shows the answer in giant letters. Needs Claude Code, signed in with a Claude plan."
+depends = "$auto, gstreamer1.0-tools, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, libegl1, libxkbcommon0"
+recommends = "xdg-desktop-portal"
+assets = [
+  ["target/release/glyphlens", "usr/bin/", "755"],
+  ["packaging/linux/glyphlens.desktop", "usr/share/applications/", "644"],
+  ["packaging/glyphlens.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+  ["licenses/*", "usr/share/doc/glyphlens/licenses/", "644"],
+]
+
 [package.metadata.generate-rpm]
 license = "MIT AND OFL-1.1 AND ISC"
 assets = [
   { source = "target/release/glyphlens", dest = "/usr/bin/glyphlens", mode = "755" },
-  { source = "packaging/glyphlens.desktop", dest = "/usr/share/applications/glyphlens.desktop", mode = "644" },
+  { source = "packaging/linux/glyphlens.desktop", dest = "/usr/share/applications/glyphlens.desktop", mode = "644" },
   { source = "packaging/glyphlens.svg", dest = "/usr/share/icons/hicolor/scalable/apps/glyphlens.svg", mode = "644" },
   { source = "LICENSE", dest = "/usr/share/licenses/glyphlens/LICENSE", mode = "644" },
   { source = "licenses/*", dest = "/usr/share/licenses/glyphlens/", mode = "644" },

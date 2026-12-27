@@ -1,17 +1,23 @@
-The first release of Glyphlens: it watches one of your monitors and shows the answer to the question on it, in letters you can read from across the room.
+Glyphlens now runs on Windows and macOS as well as Linux.
 
-**Install on Fedora 40 or newer**
+| System | Download |
+|---|---|
+| Windows 10 and 11 | `glyphlens-windows-x64-setup.exe` |
+| Windows on ARM | `glyphlens-windows-arm64-setup.exe` |
+| macOS 11 or newer, Apple silicon and Intel | `glyphlens-macos.dmg` |
+| Fedora | `glyphlens-x86_64.rpm`, or `aarch64` for ARM |
+| Debian 12, Ubuntu 22.04 or newer | `glyphlens-amd64.deb`, or `arm64` for ARM |
+| Arch Linux | `glyphlens-archlinux-x86_64.pkg.tar.gz` |
+| Other Linux | `glyphlens-linux-x86_64.tar.gz`, or `aarch64` for ARM |
 
-```bash
-sudo dnf install https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm
-```
+The Windows files without `setup` in the name run without installing.
 
-**Any other recent 64-bit Intel/AMD Linux (glibc 2.39 or newer)**
+**New**
+- Windows and macOS versions, with a screen for picking the monitor to watch.
+- Packages for Debian, Ubuntu, Arch Linux and ARM computers.
+- Works on older Linux systems, from glibc 2.35.
+- Finds Claude Code when opened from an app menu, even if it isn't on that menu's PATH.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh | sh
-```
+The Windows and Mac apps aren't signed with a paid certificate, so both systems warn you the first time. The [install guide](https://github.com/MeghBadonia/glyphlens#install) shows what to choose. You also need Claude Code, signed in with your Claude plan.
 
-You also need [Claude Code](https://claude.com/claude-code), signed in with your Claude plan.
-
-This is an early version. Please [report anything that goes wrong](https://github.com/MeghBadonia/glyphlens/issues).
+The Windows and Mac versions are new and have only been tested on build machines. Please [report anything that goes wrong](https://github.com/MeghBadonia/glyphlens/issues).
