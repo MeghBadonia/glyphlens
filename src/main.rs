@@ -1,4 +1,5 @@
 //! glyphlens: watches one shared monitor and answers the question on it.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod app;
 mod capture;
 mod icons;
@@ -9,15 +10,28 @@ mod watch;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-const HELP: &str = "Usage: glyphlens [--model haiku|sonnet|opus] [--image FILE]
+const HELP: &str = "Usage: glyphlens [--model haiku|sonnet|opus] [--image FILE] [--check]
 
   --model   Claude model to start with (default sonnet; haiku is fastest)
-  --image   watch an image file instead of a monitor, for testing";
+  --image   watch an image file instead of a monitor, for testing
+  --check   print what Glyphlens finds on this computer, for problem reports";
+
+fn check() {
+    println!("glyphlens {} on {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
+    match claude::program() {
+        Some(p) => println!("Claude Code: {}", p.display()),
+        None => println!("Claude Code: missing"),
+    }
+    capture::report();
+}
 
 fn main() {
     let (mut model, mut image) = ("sonnet".to_string(), None);
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
+        if a == "--check" {
+            return check();
+        }
         match (a.as_str(), it.next()) {
             ("--model", Some(v)) if ["haiku", "sonnet", "opus"].contains(&v.as_str()) => model = v,
             ("--image", Some(v)) => image = Some(std::path::absolute(v).unwrap()),
@@ -32,13 +46,20 @@ fn main() {
     let (ctx, crx) = channel();
     let (mtx, mrx) = channel();
     let setup = watch::Setup { image, dir: dir.clone(), model: model.clone(), gap: Duration::from_secs(app::GAPS[0].0) };
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../packaging/icon-128.png")).unwrap_or_default();
     let opts = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
+            .with_icon(icon)
             .with_title("Glyphlens")
             .with_app_id("glyphlens")
             .with_inner_size([1100.0, 720.0])
             .with_min_inner_size([420.0, 340.0])
-            .with_decorations(false),
+            // macOS keeps its frame, hidden, so that edges and corners still resize.
+            .with_decorations(cfg!(target_os = "macos"))
+            .with_fullsize_content_view(true)
+            .with_titlebar_shown(false)
+            .with_titlebar_buttons_shown(false)
+            .with_title_shown(false),
         ..Default::default()
     };
     let res = eframe::run_native(
@@ -50,11 +71,13 @@ fn main() {
             Ok(Box::new(app::App::new(cc, ctx, mrx, model, 0)))
         }),
     );
+    // The window is gone, so the watcher stops and ends any request still running.
+    std::thread::sleep(Duration::from_millis(400));
     let _ = std::fs::remove_dir_all(&dir);
     if let Err(e) = &res {
         eprintln!("Could not open the window: {e}");
     }
-    std::process::exit(res.is_err() as i32); // ends the share and any request still running
+    std::process::exit(res.is_err() as i32);
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 //! Asks Claude through the Claude Code CLI, signed in with the user's plan.
-use crate::capture::die_with_parent;
+use crate::capture::hush;
 use anyhow::{anyhow, Result};
 use base64::Engine;
 use serde_json::{json, Value};
@@ -133,13 +133,24 @@ pub fn partial(s: &str) -> Option<Answer> {
     }
 }
 
-pub fn program() -> PathBuf {
-    let local = std::env::var_os("HOME").map(|h| Path::new(&h).join(".local/bin/claude"));
-    let on_path = std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("claude").is_file()));
-    match local {
-        Some(l) if !on_path && l.is_file() => l,
-        _ => "claude".into(),
+/// Folders where Claude Code is installed. Apps opened from a menu often get a short PATH.
+fn folders() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    if let Some(h) = std::env::home_dir() {
+        v.extend([h.join(".local/bin"), h.join(".claude/local"), h.join(".npm-global/bin")]);
     }
+    if cfg!(windows) {
+        v.extend(std::env::var_os("APPDATA").map(|a| Path::new(&a).join("npm")));
+    } else {
+        v.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    }
+    v
+}
+
+pub fn program() -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
+    let dirs = folders();
+    names.iter().find_map(|n| dirs.iter().map(|d| d.join(n)).find(|p| p.is_file()))
 }
 
 fn block(img: &[u8]) -> Value {
@@ -205,10 +216,16 @@ impl Drop for Job {
 
 impl Job {
     pub fn start(r: Request, dir: &Path) -> Result<Job> {
-        let mut cmd = Command::new(program());
+        let exe = program().ok_or_else(|| anyhow!("Claude Code is not installed. Install it from claude.com/claude-code, sign in, then press Enter."))?;
+        // A file, because Windows can't pass long text with line breaks to every program.
+        let rules = dir.join("rules.txt");
+        std::fs::write(&rules, SYSTEM)?;
+        let mut cmd = Command::new(exe);
         cmd.args(["-p", "--model", &r.model, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])
             .args(["--include-partial-messages", "--tools", "", "--strict-mcp-config", "--no-session-persistence"])
-            .args(["--system-prompt", SYSTEM])
+            .arg("--system-prompt-file")
+            .arg(&rules)
+            .env("PATH", std::env::join_paths(folders())?)
             .current_dir(dir)
             // Use the signed-in Claude plan, not a separately billed API key.
             .env_remove("ANTHROPIC_API_KEY")
@@ -219,8 +236,8 @@ impl Job {
         if r.deep {
             cmd.args(["--effort", "high"]);
         }
-        die_with_parent(&mut cmd);
-        let mut child = cmd.spawn().map_err(|e| anyhow!("Could not start Claude Code ({e}). Is it installed?"))?;
+        hush(&mut cmd);
+        let mut child = cmd.spawn().map_err(|e| anyhow!("Could not start Claude Code: {e}"))?;
         let mut stdin = child.stdin.take().unwrap();
         let stdout = child.stdout.take().unwrap();
         let model = r.model.clone();
