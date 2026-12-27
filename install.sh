@@ -1,11 +1,10 @@
 #!/bin/sh
-# Installs Glyphlens for the current user, without root.
+# Installs Glyphlens on Linux for the current user, without root.
 #   install:  curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh | sh
 #   remove:   curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh | sh -s -- --uninstall
 set -eu
 
 BASE="${GLYPHLENS_URL:-https://github.com/MeghBadonia/glyphlens/releases/latest/download}"
-FILE="glyphlens-linux-x86_64.tar.gz"
 BIN="$HOME/.local/bin"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 
@@ -15,16 +14,19 @@ main() {
         echo "Glyphlens removed."
         return
     fi
-    if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
-        echo "Ready-made builds are for 64-bit Intel/AMD Linux only. See the README to build from source." >&2
-        exit 1
-    fi
+    case "$(uname -s)-$(uname -m)" in
+        Linux-x86_64) arch=x86_64 ;;
+        Linux-aarch64 | Linux-arm64) arch=aarch64 ;;
+        Darwin-*) echo "On a Mac, use the .dmg: https://github.com/MeghBadonia/glyphlens/releases/latest" >&2; exit 1 ;;
+        *) echo "There is no ready-made build for this computer. See the README to build from source." >&2; exit 1 ;;
+    esac
+    FILE="glyphlens-linux-$arch.tar.gz"
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
     echo "Downloading Glyphlens..."
     curl -fsSL "$BASE/$FILE" -o "$tmp/$FILE"
-    curl -fsSL "$BASE/$FILE.sha256" -o "$tmp/$FILE.sha256"
-    (cd "$tmp" && sha256sum -c "$FILE.sha256" >/dev/null) || { echo "The download is damaged. Please try again." >&2; exit 1; }
+    curl -fsSL "$BASE/SHA256SUMS" -o "$tmp/SHA256SUMS"
+    (cd "$tmp" && grep " $FILE\$" SHA256SUMS | sha256sum -c - >/dev/null) || { echo "The download is damaged. Please try again." >&2; exit 1; }
     tar xzf "$tmp/$FILE" -C "$tmp"
     install -Dm755 "$tmp/glyphlens/glyphlens" "$BIN/glyphlens"
     install -Dm644 "$tmp/glyphlens/glyphlens.svg" "$DATA/icons/hicolor/scalable/apps/glyphlens.svg"
