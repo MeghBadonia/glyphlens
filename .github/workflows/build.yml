@@ -96,13 +96,9 @@ jobs:
           $env:PATH = "$PWD\packaging\test;$env:PATH"
           $env:GLYPHLENS_TEST_LOG = "$PWD\asked.txt"
           & $exe --check | Out-String | Write-Host
-          # Build machines have no graphics driver, so borrow a software one.
-          curl.exe -sSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/25.0.1/mesa3d-25.0.1-release-msvc.7z
-          7z e mesa.7z -omesa x64/opengl32.dll x64/libgallium_wgl.dll | Out-Null
-          copy mesa\*.dll (Split-Path $exe)
           New-Item -ItemType Directory shots | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\shots\$n.png") }
+          function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\shots\$n.png"); $i.Save("$PWD\$n.jpg", [Drawing.Imaging.ImageFormat]::Jpeg); "SHOT $n " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\$n.jpg")) | Write-Host }
           $p = Start-Process $exe -PassThru; Start-Sleep 6; Shot choose
           (New-Object -ComObject WScript.Shell).SendKeys("1"); Start-Sleep 12; Shot answer
           if ($p.HasExited) { throw "Glyphlens closed by itself: $($p.ExitCode)" }
@@ -136,6 +132,7 @@ jobs:
           kill -0 $p; kill $p; sleep 1
           "$exe" --image "$PWD/docs/assets/choice.png" & p=$!; sleep 12; screencapture -x shots/answer.png || true
           kill -0 $p; kill $p
+          for n in choose answer; do sips -s format jpeg -s formatOptions 60 shots/$n.png --out $n.jpg >/dev/null; echo "SHOT $n $(base64 -i $n.jpg)"; done
           cat asked.txt; test "$(cat asked.txt)" = ok
       - uses: actions/upload-artifact@v4
         if: always()

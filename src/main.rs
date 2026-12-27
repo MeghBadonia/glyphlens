@@ -16,6 +16,21 @@ const HELP: &str = "Usage: glyphlens [--model haiku|sonnet|opus] [--image FILE] 
   --image   watch an image file instead of a monitor, for testing
   --check   print what Glyphlens finds on this computer, for problem reports";
 
+/// Shows a problem that happens before there is a window to show it in.
+fn alert(text: &str) {
+    eprintln!("{text}");
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(window: isize, text: *const u16, title: *const u16, kind: u32) -> i32;
+        }
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (t, c) = (wide(text), wide("Glyphlens"));
+        unsafe { MessageBoxW(0, t.as_ptr(), c.as_ptr(), 0x10) };
+    }
+}
+
 fn check() {
     println!("glyphlens {} on {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
     match claude::program() {
@@ -75,7 +90,7 @@ fn main() {
     std::thread::sleep(Duration::from_millis(400));
     let _ = std::fs::remove_dir_all(&dir);
     if let Err(e) = &res {
-        eprintln!("Could not open the window: {e}");
+        alert(&format!("Glyphlens could not open its window: {e}"));
     }
     std::process::exit(res.is_err() as i32);
 }
