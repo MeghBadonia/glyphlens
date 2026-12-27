@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Glyphlens
+Comment=Answers the question on your other monitor
+Exec=glyphlens
+Icon=glyphlens
+Terminal=false
+Categories=Utility;
+Keywords=AI;Claude;screen;question;answer;study;
+StartupWMClass=glyphlens

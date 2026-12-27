@@ -1,0 +1,49 @@
+[package]
+name = "glyphlens"
+version = "0.1.0"
+edition = "2021"
+description = "Watches one of your monitors and answers the question on it, using Claude"
+authors = ["Megh Badonia"]
+license = "MIT"
+repository = "https://github.com/MeghBadonia/glyphlens"
+homepage = "https://meghbadonia.github.io/glyphlens/"
+publish = false
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+eframe = { version = "0.31", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+lyon_tessellation = "1"
+ttf-parser = "0.25"
+libc = "0.2"
+serde_json = "1"
+zbus = "5"
+
+[profile.release]
+strip = true
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+panic = "abort"
+
+[profile.release.package.image]
+opt-level = 3
+
+[package.metadata.generate-rpm]
+license = "MIT AND OFL-1.1 AND ISC"
+assets = [
+  { source = "target/release/glyphlens", dest = "/usr/bin/glyphlens", mode = "755" },
+  { source = "packaging/glyphlens.desktop", dest = "/usr/share/applications/glyphlens.desktop", mode = "644" },
+  { source = "packaging/glyphlens.svg", dest = "/usr/share/icons/hicolor/scalable/apps/glyphlens.svg", mode = "644" },
+  { source = "LICENSE", dest = "/usr/share/licenses/glyphlens/LICENSE", mode = "644" },
+  { source = "licenses/*", dest = "/usr/share/licenses/glyphlens/", mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+gstreamer1 = "*"
+gstreamer1-plugins-base = "*"
+gstreamer1-plugins-good = "*"
+pipewire-gstreamer = "*"
+libglvnd-egl = "*"
+libxkbcommon = "*"
