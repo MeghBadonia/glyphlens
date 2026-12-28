@@ -1,0 +1,11 @@
+name: Debug capture
+on: { push: { branches: [tmp-capture-debug] } }
+permissions: { contents: read }
+jobs:
+  d:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q squashfs-tools gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire pipewire pipewire-bin dbus >/dev/null 2>&1
+      - run: mkdir -p target/release && cp /bin/true target/release/glyphlens && ./packaging/linux/appimage.sh
+      - run: dbus-run-session bash packaging/test/dbg.sh
