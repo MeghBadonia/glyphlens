@@ -1,7 +1,7 @@
 # Maintainer: Megh Badonia <MeghBadonia@users.noreply.github.com>
 # Packages the ready-made build from the GitHub release.
 pkgname=glyphlens-bin
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Watches one of your monitors and answers the question on it, using Gemma on your own computer"
 arch=('x86_64' 'aarch64')

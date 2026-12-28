@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs the GStreamer tool inside the AppImage. The settings stay in here, so that
+# Glyphlens itself keeps using the system's libraries and graphics drivers.
+here=$(dirname "$(readlink -f "$0")")
+cache="${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/glyphlens"
+mkdir -p "$cache" 2>/dev/null
+export LD_LIBRARY_PATH="$here/lib"
+export GST_PLUGIN_SYSTEM_PATH_1_0="$here/plugins" GST_PLUGIN_PATH_1_0= GST_PLUGIN_PATH=
+export GST_REGISTRY_1_0="$cache/gstreamer.bin" GST_REGISTRY_FORK=no
+export PIPEWIRE_MODULE_DIR="$here/pipewire" SPA_PLUGIN_DIR="$here/spa" PIPEWIRE_CONFIG_DIR="$here/config"
+exec "$here/bin/$(basename "$0")" "$@"

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts Glyphlens. The system's own GStreamer fits its PipeWire best, so the one in here
+# is used only when the system's is missing or incomplete.
+here=$(dirname "$(readlink -f "$0")")
+complete() {
+    command -v gst-launch-1.0 && command -v gst-inspect-1.0 || return 1
+    for e in pipewiresrc videorate videoconvert jpegenc; do gst-inspect-1.0 "$e" || return 1; done
+}
+if [ -n "${GLYPHLENS_OWN_GST:-}" ] || ! complete >/dev/null 2>&1; then
+    export PATH="$here/usr/lib/glyphlens/gst:$PATH"
+fi
+exec "$here/usr/bin/glyphlens" "$@"

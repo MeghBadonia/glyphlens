@@ -17,7 +17,7 @@ main() {
     case "$(uname -s)-$(uname -m)" in
         Linux-x86_64) arch=x86_64 ;;
         Linux-aarch64 | Linux-arm64) arch=aarch64 ;;
-        Darwin-*) echo "On a Mac, use the .dmg: https://github.com/MeghBadonia/glyphlens/releases/latest" >&2; exit 1 ;;
+        Darwin-*) echo "Glyphlens is only available for Linux for now." >&2; exit 1 ;;
         *) echo "There is no ready-made build for this computer. See the README to build from source." >&2; exit 1 ;;
     esac
     FILE="glyphlens-linux-$arch.tar.gz"

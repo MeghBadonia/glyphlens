@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds the Linux files into dist/. Needs: cargo install cargo-deb cargo-generate-rpm
+# Builds the Linux files into dist/. Needs: cargo install cargo-deb cargo-generate-rpm,
+# and the packages listed in appimage.sh.
 set -eu
 cd "$(dirname "$0")/../.."
 arch=$(uname -m)
@@ -12,3 +13,5 @@ tar czf "dist/glyphlens-linux-$arch.tar.gz" -C dist glyphlens
 rm -r dist/glyphlens
 cargo deb --no-build --no-strip -o "dist/glyphlens-$deb.deb"
 cargo generate-rpm -o "dist/glyphlens-$arch.rpm"
+cargo generate-rpm --variant opensuse -o "dist/glyphlens-opensuse-$arch.rpm"
+./packaging/linux/appimage.sh

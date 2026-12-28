@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Glyphlens: answers from your other screen</title>
-<meta name="description" content="A small app for Windows, macOS and Linux that watches one of your monitors and answers the question on it, in giant letters.">
+<meta name="description" content="A small app for Linux that watches one of your monitors and answers the question on it, in giant letters.">
 <meta property="og:title" content="Glyphlens">
 <meta property="og:description" content="Watches one of your monitors and answers the question on it, in giant letters.">
 <meta property="og:image" content="https://meghbadonia.github.io/glyphlens/assets/multiple.png">
@@ -64,7 +64,6 @@ h4{font:400 20px Audiowide,system-ui,sans-serif}
 .get{display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0 20px;border:1px solid var(--line)}
 .get>div{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:26px 24px 28px}
 .get>div+div{border-left:1px solid var(--line)}
-.get>.here{background:#141414;box-shadow:inset 0 2px #f5f5f5}
 .get .btn{margin-top:auto}
 .get .more a{margin-right:10px}
 .code{display:flex;align-items:stretch;margin-top:14px;border:1px solid var(--line);background:#0a0a0a}
@@ -117,16 +116,16 @@ footer{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;m
     <h2>Install</h2>
     <div class="wrap steps">
       <div><h3>First, Ollama and Gemma</h3><p>Glyphlens gets its answers from Google's Gemma 4 model, running on your own computer. Install <a href="https://ollama.com/download">Ollama</a>, then download the model. It takes several gigabytes.</p>
-        <p class="os">Ollama on Linux</p><div class="code"><pre>curl -fsSL https://ollama.com/install.sh | sh</pre><button type="button">Copy</button></div>
-        <p class="os">Gemma, on any system</p><div class="code"><pre>ollama pull gemma4:e4b</pre><button type="button">Copy</button></div></div>
+        <p class="os">Ollama</p><div class="code"><pre>curl -fsSL https://ollama.com/install.sh | sh</pre><button type="button">Copy</button></div>
+        <p class="os">Gemma</p><div class="code"><pre>ollama pull gemma4:e4b</pre><button type="button">Copy</button></div></div>
       <div><h3>Then, Glyphlens</h3>
         <div class="get">
-          <div data-os="windows"><h4>Windows</h4><p>10 or 11</p><a class="btn" href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-windows-x64-setup.exe">Installer .exe</a><p class="more"><a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-windows-x64.exe">Portable</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-windows-arm64-setup.exe">ARM installer</a></p></div>
-          <div data-os="mac"><h4>macOS</h4><p>11 or newer, Apple silicon and Intel</p><a class="btn" href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-macos.dmg">Download .dmg</a></div>
-          <div data-os="linux"><h4>Linux</h4><p>Fedora, Debian, Ubuntu, Arch and more</p><p class="more"><a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm">.rpm</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-amd64.deb">.deb</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-archlinux-x86_64.pkg.tar.gz">.pkg.tar.gz</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-linux-x86_64.tar.gz">.tar.gz</a></p><p class="more">ARM: <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-aarch64.rpm">.rpm</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-arm64.deb">.deb</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-linux-aarch64.tar.gz">.tar.gz</a></p></div>
+          <div><h4>Any Linux</h4><p>One file, nothing to install. Needs glibc 2.35 or newer</p><a class="btn" href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.AppImage">AppImage</a><p class="more"><a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-aarch64.AppImage">ARM</a></p></div>
+          <div><h4>Fedora, openSUSE</h4><p class="more">Fedora: <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm">.rpm</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-aarch64.rpm">ARM</a></p><p class="more">openSUSE: <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-opensuse-x86_64.rpm">.rpm</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-opensuse-aarch64.rpm">ARM</a></p></div>
+          <div><h4>Debian, Arch, others</h4><p class="more">Debian, Ubuntu: <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-amd64.deb">.deb</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-arm64.deb">ARM</a></p><p class="more">Arch: <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-archlinux-x86_64.pkg.tar.gz">.pkg.tar.gz</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-archlinux-aarch64.pkg.tar.gz">ARM</a></p><p class="more">Others: <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-linux-x86_64.tar.gz">.tar.gz</a> <a href="https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-linux-aarch64.tar.gz">ARM</a></p></div>
         </div>
-        <p>Windows and macOS warn you the first time, because the app isn't signed with a paid certificate. On Windows, choose More info, then Run anyway. On a Mac, go to System Settings, Privacy &amp; Security, and choose Open Anyway, then allow Screen Recording.</p></div>
-      <div><h3>Or, on Linux, from the terminal</h3>
+        <p>To run the AppImage, allow it to run as a program in its file properties, then open it.</p></div>
+      <div><h3>Or, from the terminal</h3>
         <p class="os">Fedora</p><div class="code"><pre>sudo dnf install https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm</pre><button type="button">Copy</button></div>
         <p class="os">Any other distribution, without root</p><div class="code"><pre>curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh | sh</pre><button type="button">Copy</button></div></div>
       <p class="note">Open Glyphlens from your app menu and pick the monitor to watch. The <a href="https://github.com/MeghBadonia/glyphlens#readme">README</a> has every shortcut, updating, removing and building from source.</p>
@@ -148,8 +147,6 @@ document.querySelectorAll('.code button').forEach(b=>b.addEventListener('click',
   try{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Copied'}
   catch{getSelection().selectAllChildren(b.previousElementSibling);b.textContent='Selected'}
   setTimeout(()=>b.textContent='Copy',1600)}));
-const ua=navigator.userAgent,os=/Android|iPhone|iPad/.test(ua)?'':/Windows/.test(ua)?'windows':/Mac/.test(ua)?'mac':/Linux/.test(ua)?'linux':'';
-if(os)document.querySelector(`[data-os=${os}]`).classList.add('here');
 if(matchMedia('(prefers-reduced-motion:reduce)').matches)document.querySelector('video').pause();
 </script>
 </body>
