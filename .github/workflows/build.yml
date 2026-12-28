@@ -22,10 +22,8 @@ jobs:
       - run: cargo install cargo-deb cargo-generate-rpm --locked
       - run: >-
           sudo apt-get update && sudo apt-get install -y squashfs-tools gstreamer1.0-tools gstreamer1.0-plugins-base
-          gstreamer1.0-plugins-good gstreamer1.0-pipewire pipewire pipewire-bin dbus xvfb libegl1 libgl1-mesa-dri libxkbcommon-x11-0
+          gstreamer1.0-plugins-good gstreamer1.0-pipewire xvfb libegl1 libgl1-mesa-dri libxkbcommon-x11-0
       - run: ./packaging/linux/build.sh
-      - name: Read frames with the AppImage's own GStreamer
-        run: dbus-run-session packaging/test/capture.sh target/appimage/AppDir
       - name: Open the AppImage and answer a question
         run: ./packaging/test/answer.sh "$PWD/dist/glyphlens-$(uname -m).AppImage" --appimage-extract-and-run
       - uses: actions/upload-artifact@v4
@@ -101,9 +99,29 @@ jobs:
           docker run --rm -v "$PWD/in:/in" ${{ matrix.image }} /in/glyphlens-${{ matrix.arch }}.AppImage --appimage-extract-and-run --check | tee check.txt
           test "$(grep -c '^\(gst-\|GStreamer\).*found' check.txt)" = 6
 
+  # The AppImage is built with the oldest libraries it supports, and has to work with newer desktops.
+  capture:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x86_64 }
+          - { os: ubuntu-24.04-arm, arch: aarch64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "linux-${{ matrix.arch }}", path: in }
+      - run: sudo apt-get update && sudo apt-get install -y pipewire pipewire-bin dbus
+      - name: Read frames with the AppImage's own GStreamer
+        run: |
+          chmod +x in/*.AppImage && ./in/*.AppImage --appimage-extract >/dev/null
+          dbus-run-session packaging/test/capture.sh squashfs-root
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, arch, install, appimage]
+    needs: [linux, arch, install, appimage, capture]
     runs-on: ubuntu-latest
     permissions:
       contents: write

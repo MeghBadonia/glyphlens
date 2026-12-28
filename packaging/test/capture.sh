@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checks that the GStreamer inside an unpacked AppImage really reads frames from PipeWire.
 #   dbus-run-session packaging/test/capture.sh target/appimage/AppDir
-# Needs: pipewire pipewire-bin
+# Needs: pipewire pipewire-bin, 1.0 or newer. With 0.3.48, the test source never sends a frame.
 set -eu
 gst=$(readlink -f "$1")/usr/lib/glyphlens/gst
 tmp=$(mktemp -d)
