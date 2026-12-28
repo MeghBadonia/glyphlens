@@ -1,6 +1,6 @@
 [package]
 name = "glyphlens"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Watches one of your monitors and answers the question on it, using Gemma on your own computer"
 authors = ["Megh Badonia"]
@@ -44,35 +44,3 @@ panic = "abort"
 
 [profile.release.package.image]
 opt-level = 3
-
-[package.metadata.deb]
-maintainer = "Megh Badonia <MeghBadonia@users.noreply.github.com>"
-section = "utils"
-license-file = ["LICENSE", "0"]
-extended-description = "Put a practice question on one monitor. Glyphlens reads it from the other and shows the answer in giant letters. Needs Ollama, with a Gemma 4 model."
-depends = "$auto, gstreamer1.0-tools, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, libegl1, libxkbcommon0"
-recommends = "xdg-desktop-portal"
-assets = [
-  ["target/release/glyphlens", "usr/bin/", "755"],
-  ["packaging/linux/glyphlens.desktop", "usr/share/applications/", "644"],
-  ["packaging/glyphlens.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
-  ["licenses/*", "usr/share/doc/glyphlens/licenses/", "644"],
-]
-
-[package.metadata.generate-rpm]
-license = "MIT AND OFL-1.1 AND ISC"
-assets = [
-  { source = "target/release/glyphlens", dest = "/usr/bin/glyphlens", mode = "755" },
-  { source = "packaging/linux/glyphlens.desktop", dest = "/usr/share/applications/glyphlens.desktop", mode = "644" },
-  { source = "packaging/glyphlens.svg", dest = "/usr/share/icons/hicolor/scalable/apps/glyphlens.svg", mode = "644" },
-  { source = "LICENSE", dest = "/usr/share/licenses/glyphlens/LICENSE", mode = "644" },
-  { source = "licenses/*", dest = "/usr/share/licenses/glyphlens/", mode = "644" },
-]
-
-[package.metadata.generate-rpm.requires]
-gstreamer1 = "*"
-gstreamer1-plugins-base = "*"
-gstreamer1-plugins-good = "*"
-pipewire-gstreamer = "*"
-libglvnd-egl = "*"
-libxkbcommon = "*"

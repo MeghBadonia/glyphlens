@@ -17,7 +17,7 @@ main() {
     case "$(uname -s)-$(uname -m)" in
         Linux-x86_64) arch=x86_64 ;;
         Linux-aarch64 | Linux-arm64) arch=aarch64 ;;
-        Darwin-*) echo "On a Mac, use the .dmg: https://github.com/MeghBadonia/glyphlens/releases/latest" >&2; exit 1 ;;
+        Darwin-*) echo "Glyphlens is only available for Linux for now." >&2; exit 1 ;;
         *) echo "There is no ready-made build for this computer. See the README to build from source." >&2; exit 1 ;;
     esac
     FILE="glyphlens-linux-$arch.tar.gz"
@@ -39,6 +39,10 @@ main() {
         echo "Still needed for screen capture:"
         if command -v dnf >/dev/null 2>&1; then
             echo "  sudo dnf install gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good pipewire-gstreamer"
+        elif command -v apt >/dev/null 2>&1; then
+            echo "  sudo apt install gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire"
+        elif command -v pacman >/dev/null 2>&1; then
+            echo "  sudo pacman -S --needed gstreamer gst-plugins-base gst-plugins-good gst-plugin-pipewire"
         else
             echo "  GStreamer 1.0, its base and good plugins, and the PipeWire plugin"
         fi
