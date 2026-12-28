@@ -54,73 +54,23 @@ Pull each one you want to switch between. A graphics card makes answers much fas
 
 ### 2. Glyphlens
 
-| System | Download |
-|---|---|
-| **Any Linux** | [AppImage x86_64](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.AppImage) · [AppImage ARM](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-aarch64.AppImage) |
-| **Fedora** | [.rpm x86_64](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm) · [.rpm ARM](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-aarch64.rpm) |
-| **Debian 12, Ubuntu 22.04 or newer** | [.deb x86_64](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-amd64.deb) · [.deb ARM](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-arm64.deb) |
-| **openSUSE** | [.rpm x86_64](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-opensuse-x86_64.rpm) · [.rpm ARM](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-opensuse-aarch64.rpm) |
-| **Arch Linux** | [.pkg.tar.gz x86_64](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-archlinux-x86_64.pkg.tar.gz) · [.pkg.tar.gz ARM](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-archlinux-aarch64.pkg.tar.gz) |
-| **Other Linux** | [.tar.gz x86_64](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-linux-x86_64.tar.gz) · [.tar.gz ARM](https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-linux-aarch64.tar.gz) |
-
-"ARM" means 64-bit ARM. If you aren't sure which file to pick, take the AppImage.
-
-**AppImage.** One file that runs on most desktops with glibc 2.35 or newer, such as Mint, Manjaro, Pop!_OS and Void. It brings its own GStreamer, so there is nothing else to install:
-
-```bash
-curl -fLO https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.AppImage
-chmod +x glyphlens-x86_64.AppImage
-./glyphlens-x86_64.AppImage
-```
-
-If it says FUSE is missing, add `--appimage-extract-and-run`.
-
-**Fedora**
-
-```bash
-sudo dnf install https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm
-```
-
-**Debian and Ubuntu**
-
-```bash
-curl -fLO https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-amd64.deb
-sudo apt install ./glyphlens-amd64.deb
-```
-
-**openSUSE.** The package isn't signed, which is what the option is for:
-
-```bash
-sudo zypper install --allow-unsigned-rpm https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-opensuse-x86_64.rpm
-```
-
-**Arch Linux**
-
-```bash
-curl -fLO https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-archlinux-x86_64.pkg.tar.gz
-sudo pacman -U glyphlens-archlinux-x86_64.pkg.tar.gz
-```
-
-**Other Linux** with glibc 2.35 or newer. This installs into `~/.local` without root, and tells you if anything is missing:
+For any Linux with glibc 2.35 or newer, such as Fedora 36, Debian 12, Ubuntu 22.04 or Arch, on Intel/AMD or 64-bit ARM:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh | sh
 ```
 
-You can compare any download with `SHA256SUMS` on the [release page](https://github.com/MeghBadonia/glyphlens/releases/latest).
+It installs one program into `~/.local/bin`, without root, and adds it to your app menu. If anything else is needed, such as GStreamer for screen capture, it shows the command to install it.
 
 ### Update or remove
 
-To update, install the newer version the same way.
+To update, run the same command again. To remove:
 
-| | Remove |
-|---|---|
-| AppImage | Delete the file |
-| Fedora | `sudo dnf remove glyphlens` |
-| Debian, Ubuntu | `sudo apt remove glyphlens` |
-| openSUSE | `sudo zypper remove glyphlens` |
-| Arch Linux | `sudo pacman -R glyphlens-bin` |
-| Install script | `curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh \| sh -s -- --uninstall` |
+```bash
+curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh | sh -s -- --uninstall
+```
+
+If you installed an older version as a .rpm, .deb or Arch package, remove that with your package manager first.
 
 ## Use
 
@@ -177,7 +127,7 @@ cargo build --release
 | `src/ollama.rs` | Talks to Ollama and reads the reply |
 | `src/app.rs`, `src/shapes.rs` | The window, lettering and animations |
 
-GitHub Actions builds every installer on each push. Pushing a tag such as `v0.3.0` publishes them as a release. The scripts are in [`packaging/`](packaging).
+GitHub Actions builds the program on each push. Pushing a tag such as `v0.3.0` publishes it as a release. The scripts are in [`packaging/`](packaging).
 
 ## Troubleshooting
 
@@ -186,7 +136,7 @@ GitHub Actions builds every installer on each push. Pushing a tag such as `v0.3.
 - **"Isn't downloaded yet":** run the `ollama pull` command it shows.
 - **Slow answers:** press <kbd>M</kbd> for a smaller model. The first answer is slowest, because the model has to load.
 - **No share dialog on Linux:** check that `xdg-desktop-portal` and your desktop's portal package are installed.
-- **"GStreamer is missing":** install GStreamer 1.0 with its base, good and PipeWire plugins. The .rpm, .deb and Arch packages do this for you, and the AppImage has its own.
+- **"GStreamer is missing":** install GStreamer 1.0 with its base, good and PipeWire plugins. The install script shows the command for your system.
 - **Nothing happens on a small change:** press <kbd>Enter</kbd>. Edits of a word or two can be too small to notice.
 
 ## Licence
