@@ -43,10 +43,11 @@ main() {
             echo "  GStreamer 1.0, its base and good plugins, and the PipeWire plugin"
         fi
     fi
-    if ! command -v claude >/dev/null 2>&1 && [ ! -x "$BIN/claude" ]; then
+    if ! command -v ollama >/dev/null 2>&1; then
         echo
-        echo "Still needed to get answers: Claude Code, signed in with your Claude plan"
-        echo "  curl -fsSL https://claude.ai/install.sh | bash"
+        echo "Still needed to get answers: Ollama and a Gemma model"
+        echo "  curl -fsSL https://ollama.com/install.sh | sh"
+        echo "  ollama pull gemma4:e4b"
     fi
 }
 

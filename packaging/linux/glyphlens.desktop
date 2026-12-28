@@ -6,5 +6,5 @@ Exec=glyphlens
 Icon=glyphlens
 Terminal=false
 Categories=Utility;
-Keywords=AI;Claude;screen;question;answer;study;
+Keywords=AI;Gemma;Ollama;screen;question;answer;study;
 StartupWMClass=glyphlens

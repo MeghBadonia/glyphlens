@@ -14,7 +14,7 @@
 
 </div>
 
-Put a practice question on one screen and Glyphlens on the other. When the question changes, it reads the new one and shows the answer, sized to fit without scrolling. It uses [Claude](https://claude.com) through your own Claude plan, so there is no API key to set up.
+Put a practice question on one screen and Glyphlens on the other. When the question changes, it reads the new one and shows the answer, sized to fit without scrolling. It uses Google's [Gemma 4](https://ollama.com/library/gemma4) model through [Ollama](https://ollama.com), running on your own computer, so there is no account or API key to set up.
 
 It runs on **Windows, macOS and Linux**. It's a small native app written in Rust, with no Electron, GTK or Qt.
 
@@ -23,30 +23,34 @@ It runs on **Windows, macOS and Linux**. It's a small native app written in Rust
 - **Notices new questions by itself**, about a second after the screen settles.
 - **Big answers.** A, B, C and D fill the window. If several options are right, they appear side by side.
 - **Coding problems** get a full solution, ready to copy.
-- **Double-checks itself.** If Claude isn't confident, Claude Opus solves the question again separately.
+- **Double-checks itself.** If Gemma isn't confident, it solves the question again separately, thinking it through first.
 - **Long questions.** Add several screens and they are read together.
 - **Pause** with one click or the space bar. While paused, no new checks start.
 - **History** of the answers since you opened the app.
 
 ## Install
 
-You need a Claude plan that includes Claude Code.
+### 1. Ollama and Gemma
 
-### 1. Claude Code
-
-Skip this if `claude` already works in your terminal.
+Install [Ollama](https://ollama.com/download). On Linux:
 
 ```bash
-# macOS and Linux
-curl -fsSL https://claude.ai/install.sh | bash
+curl -fsSL https://ollama.com/install.sh | sh
 ```
 
-```powershell
-# Windows, in PowerShell
-irm https://claude.ai/install.ps1 | iex
+Then download the model. It takes several gigabytes:
+
+```bash
+ollama pull gemma4:e4b
 ```
 
-Then run `claude`, sign in, and type `/exit`.
+| Model | Choose it for |
+|---|---|
+| `gemma4:e2b` | Speed, or a computer with less memory |
+| `gemma4:e4b` | The default |
+| `gemma4:12b` | Better answers, with a stronger graphics card |
+
+Pull each one you want to switch between. A graphics card or Apple silicon makes answers much faster.
 
 ### 2. Glyphlens
 
@@ -117,23 +121,25 @@ Point at any icon to see its name and shortcut.
 |---|---|
 | <kbd>Space</kbd> or <kbd>P</kbd> | Pause or resume |
 | <kbd>Enter</kbd> | Answer now |
-| <kbd>D</kbd> | Think harder, with Claude Opus |
+| <kbd>D</kbd> | Think harder: the same model reasons before it answers |
 | <kbd>A</kbd> / <kbd>X</kbd> | Add this screen as a page / clear pages |
 | <kbd>C</kbd> | Copy the answer or code |
 | <kbd>←</kbd> <kbd>→</kbd> | Earlier and later answers |
-| <kbd>M</kbd> | Change model: Haiku, Sonnet or Opus |
+| <kbd>M</kbd> | Change model: `gemma4:e2b`, `gemma4:e4b` or `gemma4:12b` |
 | <kbd>T</kbd> | Change pace: instant, every 10 s or every 30 s |
 | <kbd>W</kbd> | Choose another screen |
 | <kbd>F</kbd> | Full screen |
 | <kbd>Q</kbd> | Quit |
 
-Start with another model using `glyphlens --model haiku`.
+Start with another model using `glyphlens --model gemma4:e2b`. Any Ollama model that can read pictures works, such as `gemma4:26b`.
+
+If Ollama runs on another computer or port, set `OLLAMA_HOST`, for example `OLLAMA_HOST=192.168.1.20:11434`. Only plain `http` addresses work.
 
 ## Privacy and usage
 
-- When the screen changes, a picture of the **whole shared monitor** is sent to Claude. Keep private things off it, or pause.
+- When the screen changes, a picture of the **whole shared monitor** goes to Ollama on your own computer. It leaves your computer only if you point `OLLAMA_HOST` at another one, or choose one of Ollama's cloud models.
 - Glyphlens has no server and no tracking. It doesn't save your screenshots or answers to disk.
-- Answers count towards your Claude plan's limits. A video playing on the shared screen uses them faster, so pause first.
+- There are no usage limits, but each answer keeps your graphics card or processor busy. A video playing on the shared screen causes constant work, so pause first.
 
 ## Use it fairly
 
@@ -155,7 +161,7 @@ cargo build --release
 | `src/capture/` | Reads the screen: desktop portal and PipeWire on Linux, system capture on Windows and macOS |
 | `src/capture.rs` | Spots changes in the picture |
 | `src/watch.rs` | Decides when to ask |
-| `src/claude.rs` | Talks to Claude Code and reads the reply |
+| `src/ollama.rs` | Talks to Ollama and reads the reply |
 | `src/app.rs`, `src/shapes.rs` | The window, lettering and animations |
 
 GitHub Actions builds every installer on each push. Pushing a tag such as `v0.3.0` publishes them as a release. The scripts are in [`packaging/`](packaging).
@@ -163,7 +169,9 @@ GitHub Actions builds every installer on each push. Pushing a tag such as `v0.3.
 ## Troubleshooting
 
 - **Not sure what is missing:** on macOS or Linux, run Glyphlens from a terminal with `--check` and it lists what it finds.
-- **"Hit a snag" about signing in:** run `claude` in a terminal and type `/login`.
+- **"Ollama isn't running":** open the Ollama app, or run `ollama serve`.
+- **"Isn't downloaded yet":** run the `ollama pull` command it shows.
+- **Slow answers:** press <kbd>M</kbd> for a smaller model. The first answer is slowest, because the model has to load.
 - **macOS shows only the wallpaper:** allow Glyphlens under **Privacy & Security > Screen Recording**, then open it again.
 - **No share dialog on Linux:** check that `xdg-desktop-portal` and your desktop's portal package are installed.
 - **"GStreamer is missing":** install GStreamer 1.0 with its base, good and PipeWire plugins. The .rpm, .deb and Arch packages do this for you.
@@ -173,4 +181,4 @@ GitHub Actions builds every installer on each push. Pushing a tag such as `v0.3.
 
 [MIT](LICENSE) © Megh Badonia. The bundled fonts and icons keep their own licences, in [`licenses/`](licenses).
 
-Glyphlens is an independent project, not made or endorsed by Anthropic.
+Glyphlens is an independent project, not made or endorsed by Google or Ollama.

@@ -1,6 +1,6 @@
-//! Watches the screen and decides when to ask Claude.
+//! Watches the screen and decides when to ask Gemma.
 use crate::capture::{self, changed, fingerprint, Begin, Capture, Screen};
-use crate::claude::{Answer, Event, Job, Reply, Request, Sure};
+use crate::ollama::{Answer, Event, Job, Reply, Request, Sure};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -42,7 +42,6 @@ pub enum Msg {
 
 pub struct Setup {
     pub image: Option<PathBuf>,
-    pub dir: PathBuf,
     pub model: String,
     pub gap: Duration,
 }
@@ -112,7 +111,10 @@ pub fn run(s: Setup, rx: Receiver<Cmd>, send: impl Fn(Msg)) {
                 send(Msg::Pages(0));
             }
             Ok(Cmd::Pause(p)) => paused = p,
-            Ok(Cmd::Model(m)) => model = m,
+            Ok(Cmd::Model(m)) => {
+                model = m;
+                hold = None; // the last failure may have been about the old model
+            }
             Ok(Cmd::Gap(g)) => gap = g,
             Ok(Cmd::Share) => {
                 share = s.image.is_none();
@@ -178,7 +180,7 @@ pub fn run(s: Setup, rx: Receiver<Cmd>, send: impl Fn(Msg)) {
                                 send(Msg::Revised(a));
                             } else {
                                 prev = a.question.clone();
-                                if a.sure == Sure::Low && r.job.model != "opus" {
+                                if a.sure == Sure::Low && !r.job.deep {
                                     again = Some(a.clone());
                                 }
                                 send(Msg::Answer(a));
@@ -191,10 +193,10 @@ pub fn run(s: Setup, rx: Receiver<Cmd>, send: impl Fn(Msg)) {
                         _ => {}
                     }
                     send(Msg::Busy(Busy::No));
-                    // Unsure: let the strongest model solve it independently.
+                    // Unsure: solve it again independently, this time thinking first.
                     if let Some(a) = again {
-                        let req = Request { model: "opus".into(), deep: true, prev: String::new(), doubt: Some(a.clone()), pages: pages.clone(), frame: r.frame.clone() };
-                        if let Ok(j) = Job::start(req, &s.dir) {
+                        let req = Request { model: r.job.model.clone(), deep: true, prev: String::new(), doubt: Some(a.clone()), pages: pages.clone(), frame: r.frame.clone() };
+                        if let Ok(j) = Job::start(req) {
                             job = Some(Running { job: j, fp: r.fp, frame: r.frame, check: Some(a) });
                             send(Msg::Busy(Busy::Checking));
                         }
@@ -209,7 +211,7 @@ pub fn run(s: Setup, rx: Receiver<Cmd>, send: impl Fn(Msg)) {
                         hold = Some(Instant::now() + Duration::from_secs(60));
                         done_fp.clear();
                         prev.clear();
-                        send(Msg::Error(format!("{e}\nSigned out? Run claude in a terminal and type /login.\nTrying again in 1 minute, or press Enter.")));
+                        send(Msg::Error(format!("{e}\nTrying again in 1 minute, or press Enter.")));
                     }
                 }
                 _ => {}
@@ -230,7 +232,7 @@ pub fn run(s: Setup, rx: Receiver<Cmd>, send: impl Fn(Msg)) {
         }
         let deep = force == Some(true);
         let req = Request {
-            model: if deep { "opus".into() } else { model.clone() },
+            model: model.clone(),
             deep,
             prev: if force.is_some() || !pages.is_empty() { String::new() } else { prev.clone() },
             doubt: None,
@@ -242,14 +244,14 @@ pub fn run(s: Setup, rx: Receiver<Cmd>, send: impl Fn(Msg)) {
         last_start = Some(Instant::now());
         moving_since = None;
         job = None;
-        match Job::start(req, &s.dir) {
+        match Job::start(req) {
             Ok(j) => {
                 job = Some(Running { job: j, fp: now_fp.clone(), frame: f.clone(), check: None });
                 send(Msg::Busy(Busy::Reading));
             }
             Err(e) => {
                 hold = Some(Instant::now() + Duration::from_secs(60));
-                send(Msg::Error(format!("{e:#}")));
+                send(Msg::Error(format!("{e:#}\nTrying again in 1 minute, or press Enter.")));
             }
         }
     }

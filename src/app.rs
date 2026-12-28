@@ -1,6 +1,6 @@
 //! The window, in the style of meghbadonia.com: black, a line grid, Audiowide, hairline cells.
 use crate::capture::Screen;
-use crate::claude::{Answer, Sure};
+use crate::ollama::{Answer, Sure, MODELS};
 use crate::icons::{self, Icon};
 use crate::shapes::*;
 use crate::watch::{Busy, Cmd, Msg};
@@ -514,9 +514,9 @@ impl App {
         }
 
         let model = match self.model.as_str() {
-            "haiku" => icons::FEATHER,
-            "opus" => icons::GEM,
-            _ => icons::SPARKLES,
+            "gemma4:e2b" => icons::FEATHER,
+            "gemma4:e4b" => icons::SPARKLES,
+            _ => icons::GEM,
         };
         let mt = format!("Model: {}", self.model);
         let gt = format!("Pace: {}", GAPS[self.gap].1);
@@ -709,12 +709,8 @@ impl App {
                 self.say(ctx, if self.paused { "Paused" } else { "Watching again" });
             }
             Key::M => {
-                self.model = match self.model.as_str() {
-                    "haiku" => "sonnet",
-                    "sonnet" => "opus",
-                    _ => "haiku",
-                }
-                .into();
+                let next = MODELS.iter().position(|m| *m == self.model).map_or(0, |i| (i + 1) % MODELS.len());
+                self.model = MODELS[next].into();
                 self.send(Cmd::Model(self.model.clone()));
                 self.say(ctx, format!("Model: {}", self.model));
             }
