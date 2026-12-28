@@ -2,7 +2,7 @@
 name = "glyphlens"
 version = "0.2.0"
 edition = "2021"
-description = "Watches one of your monitors and answers the question on it, using Claude"
+description = "Watches one of your monitors and answers the question on it, using Gemma on your own computer"
 authors = ["Megh Badonia"]
 license = "MIT"
 repository = "https://github.com/MeghBadonia/glyphlens"
@@ -49,7 +49,7 @@ opt-level = 3
 maintainer = "Megh Badonia <MeghBadonia@users.noreply.github.com>"
 section = "utils"
 license-file = ["LICENSE", "0"]
-extended-description = "Put a practice question on one monitor. Glyphlens reads it from the other and shows the answer in giant letters. Needs Claude Code, signed in with a Claude plan."
+extended-description = "Put a practice question on one monitor. Glyphlens reads it from the other and shows the answer in giant letters. Needs Ollama, with a Gemma 4 model."
 depends = "$auto, gstreamer1.0-tools, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, libegl1, libxkbcommon0"
 recommends = "xdg-desktop-portal"
 assets = [

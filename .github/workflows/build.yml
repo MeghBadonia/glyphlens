@@ -93,8 +93,8 @@ jobs:
         run: |
           Start-Process dist\glyphlens-windows-x64-setup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
           $exe = "$env:LOCALAPPDATA\Programs\Glyphlens\glyphlens.exe"
-          $env:PATH = "$PWD\packaging\test;$env:PATH"
           $env:GLYPHLENS_TEST_LOG = "$PWD\asked.txt"
+          $server = Start-Process node packaging\test\ollama.js -PassThru -NoNewWindow; Start-Sleep 2
           & $exe --check | Out-String | Write-Host
           New-Item -ItemType Directory shots | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -102,7 +102,7 @@ jobs:
           $p = Start-Process $exe -PassThru; Start-Sleep 6; Shot choose
           (New-Object -ComObject WScript.Shell).SendKeys("1"); Start-Sleep 12; Shot answer
           if ($p.HasExited) { throw "Glyphlens closed by itself: $($p.ExitCode)" }
-          Stop-Process $p
+          Stop-Process $p, $server
           if (!(Test-Path asked.txt)) { throw "Glyphlens never asked" }
           $r = Get-Content asked.txt; $r; if ($r -ne "ok") { exit 1 }
       - uses: actions/upload-artifact@v4
@@ -125,13 +125,14 @@ jobs:
           cp -R /Volumes/Glyphlens/Glyphlens.app /Applications/
           exe=/Applications/Glyphlens.app/Contents/MacOS/glyphlens
           lipo -info "$exe"
-          export PATH="$PWD/packaging/test:$PATH" GLYPHLENS_TEST_LOG="$PWD/asked.txt"
+          export GLYPHLENS_TEST_LOG="$PWD/asked.txt"
+          node packaging/test/ollama.js & server=$!; sleep 2
           "$exe" --check
           mkdir shots
           "$exe" & p=$!; sleep 7; screencapture -x shots/choose.png || true
           kill -0 $p; kill $p; sleep 1
           "$exe" --image "$PWD/docs/assets/choice.png" & p=$!; sleep 12; screencapture -x shots/answer.png || true
-          kill -0 $p; kill $p
+          kill -0 $p; kill $p $server
           cat asked.txt; test "$(cat asked.txt)" = ok
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,4 +1,4 @@
-Glyphlens now runs on Windows and macOS as well as Linux.
+Glyphlens now answers with Gemma, running on your own computer through Ollama. It no longer uses Claude Code.
 
 | System | Download |
 |---|---|
@@ -16,8 +16,9 @@ The Windows files without `setup` in the name run without installing.
 - Windows and macOS versions, with a screen for picking the monitor to watch.
 - Packages for Debian, Ubuntu, Arch Linux and ARM computers.
 - Works on older Linux systems, from glibc 2.35.
-- Finds Claude Code when opened from an app menu, even if it isn't on that menu's PATH.
+- Answers come from Google's Gemma 4 through Ollama. No account or plan is needed.
+- Sends close-ups of the screen from 1080p up, so small text stays readable.
 
-The Windows and Mac apps aren't signed with a paid certificate, so both systems warn you the first time. The [install guide](https://github.com/MeghBadonia/glyphlens#install) shows what to choose. You also need Claude Code, signed in with your Claude plan.
+The Windows and Mac apps aren't signed with a paid certificate, so both systems warn you the first time. The [install guide](https://github.com/MeghBadonia/glyphlens#install) shows what to choose. You also need [Ollama](https://ollama.com/download) and a Gemma model: `ollama pull gemma4:e4b`.
 
 The Windows and Mac versions are new and have only been tested on build machines. Please [report anything that goes wrong](https://github.com/MeghBadonia/glyphlens/issues).

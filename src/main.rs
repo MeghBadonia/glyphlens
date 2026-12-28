@@ -3,16 +3,16 @@
 mod app;
 mod capture;
 mod icons;
+mod ollama;
 mod shapes;
-mod claude;
 mod watch;
 
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-const HELP: &str = "Usage: glyphlens [--model haiku|sonnet|opus] [--image FILE] [--check]
+const HELP: &str = "Usage: glyphlens [--model NAME] [--image FILE] [--check]
 
-  --model   Claude model to start with (default sonnet; haiku is fastest)
+  --model   Ollama model to start with (default gemma4:e4b; gemma4:e2b is fastest)
   --image   watch an image file instead of a monitor, for testing
   --check   print what Glyphlens finds on this computer, for problem reports";
 
@@ -33,34 +33,26 @@ fn alert(text: &str) {
 
 fn check() {
     println!("glyphlens {} on {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
-    match claude::program() {
-        Some(p) => println!("Claude Code: {}", p.display()),
-        None => println!("Claude Code: missing"),
-    }
+    ollama::report();
     capture::report();
 }
 
 fn main() {
-    let (mut model, mut image) = ("sonnet".to_string(), None);
+    let (mut model, mut image) = (ollama::DEFAULT.to_string(), None);
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         if a == "--check" {
             return check();
         }
         match (a.as_str(), it.next()) {
-            ("--model", Some(v)) if ["haiku", "sonnet", "opus"].contains(&v.as_str()) => model = v,
+            ("--model", Some(v)) => model = v,
             ("--image", Some(v)) => image = Some(std::path::absolute(v).unwrap()),
             _ => return println!("{HELP}"),
         }
     }
-    let dir = std::env::temp_dir().join(format!("glyphlens-{}", std::process::id()));
-    if let Err(e) = std::fs::create_dir(&dir) {
-        eprintln!("Could not create {}: {e}", dir.display());
-        std::process::exit(1);
-    }
     let (ctx, crx) = channel();
     let (mtx, mrx) = channel();
-    let setup = watch::Setup { image, dir: dir.clone(), model: model.clone(), gap: Duration::from_secs(app::GAPS[0].0) };
+    let setup = watch::Setup { image, model: model.clone(), gap: Duration::from_secs(app::GAPS[0].0) };
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../packaging/icon-128.png")).unwrap_or_default();
     let opts = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
@@ -88,7 +80,6 @@ fn main() {
     );
     // The window is gone, so the watcher stops and ends any request still running.
     std::thread::sleep(Duration::from_millis(400));
-    let _ = std::fs::remove_dir_all(&dir);
     if let Err(e) = &res {
         alert(&format!("Glyphlens could not open its window: {e}"));
     }
@@ -97,7 +88,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use crate::claude::*;
+    use crate::ollama::*;
 
     #[test]
     fn parses() {
@@ -106,6 +97,8 @@ mod tests {
         assert_eq!((a.letters, a.code.as_str(), a.sure), (vec!['A', 'C', 'D'], "def f():\n    # ANSWER: no\n    return 1", Sure::Low));
         let Reply::Answer(a) = parse("QUESTION: q\nCHOICE: -\nANSWER: 42\nWHY: z\nCODE: -\nCONFIDENCE: High") else { panic!() };
         assert!(a.letters.is_empty() && a.code.is_empty() && a.sure == Sure::High);
+        let Reply::Answer(a) = parse("**QUESTION:** q\n**CHOICE:** **B**\n**ANSWER:** 7\n**WHY:** z\n**CODE:** -\n**CONFIDENCE:** Low") else { panic!() };
+        assert_eq!((a.question.as_str(), a.letters, a.answer.as_str(), a.sure), ("q", vec!['B'], "7", Sure::Low));
         assert_eq!(parse("NO_CHANGE"), Reply::NoChange);
         assert!(partial("NO_QUES").is_none() && partial("QUESTION: a\nCHOI").unwrap().question == "a");
     }
@@ -117,6 +110,24 @@ mod tests {
             image::RgbImage::new(w, h).write_to(&mut b, image::ImageFormat::Png).unwrap();
             close_ups(&b.into_inner()).len()
         };
-        assert_eq!([shot(1920, 1080), shot(2560, 1440), shot(3840, 2160), shot(1440, 2560)], [0, 2, 4, 2]);
+        assert_eq!([shot(1280, 720), shot(1920, 1080), shot(3840, 2160), shot(3440, 1440), shot(1080, 1920)], [0, 4, 4, 6, 4]);
+    }
+
+    #[test]
+    fn reads_ollama_host() {
+        let at = |v| address(v).unwrap();
+        for (v, h, p) in [
+            ("", "127.0.0.1", 11434),
+            ("0.0.0.0", "127.0.0.1", 11434),
+            (":8080", "127.0.0.1", 8080),
+            ("pc.local:9000", "pc.local", 9000),
+            ("http://10.0.0.2:11434/", "10.0.0.2", 11434),
+            ("http://pc.local", "pc.local", 80),
+            ("[::1]:11434", "::1", 11434),
+            ("::1", "::1", 11434),
+        ] {
+            assert_eq!(at(v), (h.to_string(), p), "{v}");
+        }
+        assert!(address("https://example.com").is_err());
     }
 }
