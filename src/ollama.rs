@@ -4,13 +4,13 @@ use base64::Engine;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Cursor, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Models the M key steps through, from fastest to most capable.
-pub const MODELS: [&str; 3] = ["gemma4:e2b", "gemma4:e4b", "gemma4:12b"];
-pub const DEFAULT: &str = MODELS[1];
+/// Used until another model is chosen.
+pub const DEFAULT: &str = "gemma4:e4b";
 
 /// Room for several screens with close-ups, plus thinking. Kept the same for every
 /// request, because Ollama reloads the model when it changes.
@@ -219,26 +219,105 @@ fn send(mut s: &TcpStream, method: &str, path: &str, body: &str) -> std::io::Res
     Ok((status, r))
 }
 
+/// A model that Ollama has ready.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Model {
+    pub name: String,
+    /// Such as "8.0B", or empty.
+    pub params: String,
+    pub bytes: u64,
+    /// Can read pictures and answer in text, which Glyphlens needs.
+    pub usable: bool,
+    pub thinks: bool,
+    /// Runs on Ollama's servers, so pictures leave this computer.
+    pub cloud: bool,
+}
+
+fn ask(method: &str, path: &str, body: &str) -> Result<Value> {
+    let s = connect()?;
+    s.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let mut t = String::new();
+    let (status, mut r) = send(&s, method, path, body)?;
+    r.read_to_string(&mut t)?;
+    if status != 200 {
+        return Err(anyhow!("Ollama gave an unexpected reply, status {status}."));
+    }
+    Ok(serde_json::from_str(&t)?)
+}
+
+fn model(m: &Value, abilities: &Value) -> Option<Model> {
+    let can = |what: &str| abilities.as_array().is_some_and(|a| a.iter().any(|c| c == what));
+    Some(Model {
+        name: m["name"].as_str()?.into(),
+        params: m["details"]["parameter_size"].as_str().unwrap_or("").into(),
+        bytes: m["size"].as_u64().unwrap_or(0),
+        usable: can("vision") && can("completion"),
+        thinks: can("thinking"),
+        cloud: m["remote_host"].as_str().is_some_and(|h| !h.is_empty()),
+    })
+}
+
+/// Every model Ollama has, by name.
+pub fn models() -> Result<Vec<Model>> {
+    let v = ask("GET", "/api/tags", "")?;
+    let mut out: Vec<Model> = v["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            if m["capabilities"].is_array() {
+                return model(m, &m["capabilities"]);
+            }
+            // Older versions of Ollama only tell what a model can do when asked about it.
+            let more = ask("POST", "/api/show", &json!({"model": m["name"]}).to_string()).unwrap_or_default();
+            model(m, &more["capabilities"])
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+/// True if both names mean the same model: Ollama reads "gemma4" as "gemma4:latest".
+pub fn same(a: &str, b: &str) -> bool {
+    a.strip_suffix(":latest").unwrap_or(a) == b.strip_suffix(":latest").unwrap_or(b)
+}
+
+fn choice_file() -> Option<PathBuf> {
+    let set = |k| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let dir = set(if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" }).or_else(|| Some(std::env::home_dir()?.join(".config")))?;
+    Some(dir.join("glyphlens").join("model"))
+}
+
+/// The model chosen last time.
+pub fn chosen() -> Option<String> {
+    let s = std::fs::read_to_string(choice_file()?).ok()?;
+    Some(s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+pub fn remember(name: &str) {
+    if let Some(f) = choice_file() {
+        let _ = f.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(f, name);
+    }
+}
+
 /// Prints whether Ollama answers and which models it has, for --check.
 pub fn report() {
-    let list = || -> Result<Vec<String>> {
-        let s = connect()?;
-        s.set_read_timeout(Some(Duration::from_secs(5)))?;
-        let mut t = String::new();
-        send(&s, "GET", "/api/tags", "")?.1.read_to_string(&mut t)?;
-        let v: Value = serde_json::from_str(&t)?;
-        Ok(v["models"].as_array().into_iter().flatten().filter_map(|m| m["name"].as_str().map(String::from)).collect())
-    };
-    match list() {
+    match models() {
         Ok(v) if v.is_empty() => println!("Ollama: running, no models. Run: ollama pull {DEFAULT}"),
-        Ok(v) => println!("Ollama: running, with {}", v.join(", ")),
+        Ok(v) => {
+            println!("Ollama: running");
+            for m in v {
+                println!("Model {}: {}", m.name, if m.usable { "can be used" } else { "can't read pictures" });
+            }
+        }
         Err(e) => println!("Ollama: not ready. {e}"),
     }
 }
 
 fn explain(error: &str, model: &str) -> String {
     if error.contains("not found") {
-        return format!("{model} isn't downloaded yet. Run this in a terminal: ollama pull {model}");
+        return format!("{model} isn't downloaded. Press M to choose another model, or run this in a terminal: ollama pull {model}");
     }
     format!("Ollama: {}", clean(error))
 }
@@ -383,7 +462,7 @@ impl Job {
             }
         }
         if self.started.elapsed() > LIMIT {
-            return Some(Event::Failed(format!("{} took longer than {} minutes. Press M for a smaller model.", self.model, LIMIT.as_secs() / 60)));
+            return Some(Event::Failed(format!("{} took longer than {} minutes. Press M to choose a smaller model.", self.model, LIMIT.as_secs() / 60)));
         }
         if grew { partial(&self.text).map(Event::Partial) } else { None }
     }

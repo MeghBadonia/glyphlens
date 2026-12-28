@@ -11,6 +11,7 @@ DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 main() {
     if [ "${1:-}" = "--uninstall" ]; then
         rm -f "$BIN/glyphlens" "$DATA/applications/glyphlens.desktop" "$DATA/icons/hicolor/scalable/apps/glyphlens.svg"
+        rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/glyphlens"
         echo "Glyphlens removed."
         return
     fi

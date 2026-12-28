@@ -4,7 +4,7 @@ require('http').createServer((req, res) => {
   let input = '';
   req.on('data', d => input += d);
   req.on('end', () => {
-    if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'gemma4:e4b' }] }));
+    if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'gemma4:e4b', capabilities: ['completion', 'vision', 'thinking'] }] }));
     const q = JSON.parse(input), [rules, user] = q.messages;
     const ok = req.url === '/api/chat' && q.model === 'gemma4:e4b' && q.think === false && rules.content.includes('NO_CHANGE') && user.images[0].length > 100;
     const r = `QUESTION: Did the picture, rules and options all arrive?\nCHOICE: ${ok ? 'A, C, D' : 'B'}\nANSWER: ${ok ? 'Yes, everything arrived' : 'No'}\nWHY: Test answer on ${process.platform} ${process.arch}.\nCODE: -\nCONFIDENCE: high`;

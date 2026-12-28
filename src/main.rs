@@ -12,7 +12,7 @@ use std::time::Duration;
 
 const HELP: &str = "Usage: glyphlens [--model NAME] [--image FILE] [--check]
 
-  --model   Ollama model to start with (default gemma4:e4b; gemma4:e2b is fastest)
+  --model   Ollama model to start with (default: the one chosen last, or gemma4:e4b)
   --image   watch an image file instead of a monitor, for testing
   --check   print what Glyphlens finds on this computer, for problem reports";
 
@@ -38,7 +38,7 @@ fn check() {
 }
 
 fn main() {
-    let (mut model, mut image) = (ollama::DEFAULT.to_string(), None);
+    let (mut model, mut image) = (ollama::chosen().unwrap_or(ollama::DEFAULT.into()), None);
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         if a == "--check" {
@@ -111,6 +111,12 @@ mod tests {
             close_ups(&b.into_inner()).len()
         };
         assert_eq!([shot(1280, 720), shot(1920, 1080), shot(3840, 2160), shot(3440, 1440), shot(1080, 1920)], [0, 4, 4, 6, 4]);
+    }
+
+    #[test]
+    fn matches_model_names() {
+        assert!(same("gemma4", "gemma4:latest") && same("gemma4:e4b", "gemma4:e4b"));
+        assert!(!same("gemma4", "gemma4:e4b"));
     }
 
     #[test]

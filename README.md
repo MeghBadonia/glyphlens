@@ -50,7 +50,7 @@ ollama pull gemma4:e4b
 | `gemma4:e4b` | The default |
 | `gemma4:12b` | Better answers, with a stronger graphics card |
 
-Pull each one you want to switch between. A graphics card makes answers much faster.
+Pull each one you want to switch between, then press <kbd>M</kbd> in the app to choose. A graphics card makes answers much faster.
 
 ### 2. Glyphlens
 
@@ -88,13 +88,13 @@ Point at any icon to see its name and shortcut.
 | <kbd>A</kbd> / <kbd>X</kbd> | Add this screen as a page / clear pages |
 | <kbd>C</kbd> | Copy the answer or code |
 | <kbd>←</kbd> <kbd>→</kbd> | Earlier and later answers |
-| <kbd>M</kbd> | Change model: `gemma4:e2b`, `gemma4:e4b` or `gemma4:12b` |
+| <kbd>M</kbd> | Choose a model from the ones in your Ollama |
 | <kbd>T</kbd> | Change pace: instant, every 10 s or every 30 s |
 | <kbd>W</kbd> | Choose another screen |
 | <kbd>F</kbd> | Full screen |
 | <kbd>Q</kbd> | Quit |
 
-Start with another model using `glyphlens --model gemma4:e2b`. Any Ollama model that can read pictures works, such as `gemma4:26b`.
+The model picker lists every model in your Ollama that can read pictures, from Google or anyone else. Glyphlens remembers your choice. To add one, run `ollama pull` with its name, and it shows up in the list within a few seconds. You can also start with one using `glyphlens --model gemma4:e2b`.
 
 If Ollama runs on another computer or port, set `OLLAMA_HOST`, for example `OLLAMA_HOST=192.168.1.20:11434`. Only plain `http` addresses work.
 
@@ -134,7 +134,7 @@ GitHub Actions builds the program on each push. Pushing a tag such as `v0.3.0` p
 - **Not sure what is missing:** run Glyphlens from a terminal with `--check` and it lists what it finds.
 - **"Ollama isn't running":** open the Ollama app, or run `ollama serve`.
 - **"Isn't downloaded yet":** run the `ollama pull` command it shows.
-- **Slow answers:** press <kbd>M</kbd> for a smaller model. The first answer is slowest, because the model has to load.
+- **Slow answers:** press <kbd>M</kbd> and choose a smaller model. The first answer is slowest, because the model has to load.
 - **No share dialog on Linux:** check that `xdg-desktop-portal` and your desktop's portal package are installed.
 - **"GStreamer is missing":** install GStreamer 1.0 with its base, good and PipeWire plugins. The install script shows the command for your system.
 - **Nothing happens on a small change:** press <kbd>Enter</kbd>. Edits of a word or two can be too small to notice.

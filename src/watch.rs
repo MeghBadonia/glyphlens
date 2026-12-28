@@ -112,6 +112,10 @@ pub fn run(s: Setup, rx: Receiver<Cmd>, send: impl Fn(Msg)) {
             }
             Ok(Cmd::Pause(p)) => paused = p,
             Ok(Cmd::Model(m)) => {
+                // Start a running request again, so a switch takes effect at once.
+                if let Some(r) = job.as_ref().filter(|r| r.check.is_none() && m != model) {
+                    force = Some(r.job.deep);
+                }
                 model = m;
                 hold = None; // the last failure may have been about the old model
             }

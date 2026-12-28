@@ -1,13 +1,13 @@
 //! The window, in the style of meghbadonia.com: black, a line grid, Audiowide, hairline cells.
 use crate::capture::Screen;
-use crate::ollama::{Answer, Sure, MODELS};
+use crate::ollama::{self, Answer, Model, Sure};
 use crate::icons::{self, Icon};
 use crate::shapes::*;
 use crate::watch::{Busy, Cmd, Msg};
 use eframe::egui::{self, *};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,6 +18,7 @@ const LINE: Color32 = Color32::from_rgb(42, 42, 42);
 const RED: Color32 = Color32::from_rgb(255, 92, 92);
 const TOP: f32 = 58.0;
 const DOCK: f32 = 72.0;
+const NUMS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
 
 fn hash(x: impl Hash) -> u64 {
     let mut h = DefaultHasher::new();
@@ -38,6 +39,46 @@ enum Stage {
     NoQuestion,
     Error(String),
     Show,
+}
+
+/// The model picker. It stays hidden while it checks at the start that the model is there.
+struct Menu {
+    shown: bool,
+    rx: Receiver<Result<Vec<Model>, String>>,
+    /// Nothing until Ollama has answered.
+    list: Option<Result<Vec<Model>, String>>,
+    asked: f64,
+    waiting: bool,
+    /// The highlighted row, and whether the keyboard just moved to it.
+    row: usize,
+    jump: bool,
+}
+
+/// Asks Ollama on another thread, so the window never waits.
+fn fetch(ctx: &Context) -> Receiver<Result<Vec<Model>, String>> {
+    let (tx, rx) = channel();
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let _ = tx.send(ollama::models().map_err(|e| e.to_string()));
+        ctx.request_repaint();
+    });
+    rx
+}
+
+fn about(m: &Model) -> String {
+    let mut v = vec![];
+    if !m.params.is_empty() {
+        v.push(m.params.clone());
+    }
+    if m.cloud {
+        v.push("Cloud: pictures leave this computer".into());
+    } else if m.bytes > 0 {
+        v.push(format!("{:.1} GB", m.bytes as f64 / 1e9));
+    }
+    if m.thinks {
+        v.push("Can think harder".into());
+    }
+    v.join("  \u{b7}  ")
 }
 
 pub struct App {
@@ -61,6 +102,7 @@ pub struct App {
     mouse: Pos2,
     tip: Option<(Rect, String, String)>,
     ghost: (&'static str, f64),
+    menu: Option<Menu>,
 }
 
 /// Wide-set small capitals, like the site's labels.
@@ -90,11 +132,13 @@ impl App {
             s.visuals.panel_fill = Color32::BLACK;
             s.interaction.selectable_labels = false;
         });
-        App {
+        let mut app = App {
             tx, rx, stage: Stage::Waiting, busy: Busy::No, paused: false, model, gap, pages: 0,
             history: vec![], at: 0, live: None, seen: HashMap::new(), sizes: HashMap::new(), toast: None, copied: -9.0,
-            moving: false, type_: Lettering::new(DISPLAY), mouse: pos2(-999.0, -999.0), tip: None, ghost: ("", 0.0),
-        }
+            moving: false, type_: Lettering::new(DISPLAY), mouse: pos2(-999.0, -999.0), tip: None, ghost: ("", 0.0), menu: None,
+        };
+        app.open_models(&cc.egui_ctx, false);
+        app
     }
 
     fn send(&self, c: Cmd) {
@@ -403,8 +447,7 @@ impl App {
             let info = format!("{} x {}{}", m.size.0, m.size.1, if m.main { ", main screen" } else { "" });
             ui.painter().galley(pos2(r.left() + 24.0, r.bottom() - 66.0), line(m.name.clone(), 17.0, display()), TEXT.gamma_multiply(p));
             ui.painter().galley(pos2(r.left() + 24.0, r.bottom() - 40.0), line(info, 13.0, FontFamily::Proportional), SOFT.gamma_multiply(p));
-            const NUMS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
-            if res.clicked() || NUMS.get(i).is_some_and(|k| ui.input(|s| s.key_pressed(*k))) {
+            if res.clicked() || self.menu.as_ref().map_or(true, |m| !m.shown) && NUMS.get(i).is_some_and(|k| ui.input(|s| s.key_pressed(*k))) {
                 picked = Some(m.id);
             }
         }
@@ -513,11 +556,6 @@ impl App {
             ui.painter().with_clip_rect(clip).galley(at + vec2(0.0, 14.0 * (1.0 - p)), g, SOFT);
         }
 
-        let model = match self.model.as_str() {
-            "gemma4:e2b" => icons::FEATHER,
-            "gemma4:e4b" => icons::SPARKLES,
-            _ => icons::GEM,
-        };
         let mt = format!("Model: {}", self.model);
         let gt = format!("Pace: {}", GAPS[self.gap].1);
         let items: [(&str, Icon, &str, &str, Key); 5] = [
@@ -525,7 +563,7 @@ impl App {
             ("full", icons::MAX, "Full screen", "F", Key::F),
             ("screen", icons::MONITOR, "Choose screen", "W", Key::W),
             ("gap", if self.gap == 0 { icons::ZAP } else { icons::TIMER }, &gt, "T", Key::T),
-            ("model", model, &mt, "M", Key::M),
+            ("model", icons::SPARKLES, &mt, "M", Key::M),
         ];
         let w = 48.0;
         for (i, (id, ic, tip, cap, key)) in items.into_iter().enumerate() {
@@ -683,8 +721,173 @@ impl App {
         }
     }
 
+    fn open_models(&mut self, ctx: &Context, shown: bool) {
+        self.seen.remove(&hash("models"));
+        self.menu = Some(Menu { shown, rx: fetch(ctx), list: None, asked: ctx.input(|i| i.time), waiting: true, row: 0, jump: false });
+    }
+
+    /// Takes in the list from Ollama, and keeps it fresh while the picker is open.
+    fn refresh_models(&mut self, ctx: &Context, now: f64) {
+        let Some(m) = &mut self.menu else { return };
+        if let Ok(mut got) = m.rx.try_recv() {
+            m.waiting = false;
+            if let Ok(v) = &mut got {
+                // Usable ones first, so rows and numbers match.
+                v.sort_by_key(|m| !m.usable);
+                let have = v.iter().any(|x| x.usable && ollama::same(&x.name, &self.model));
+                if !m.shown && have {
+                    self.menu = None;
+                    return;
+                }
+                m.shown = true;
+                // Stay on the same model when the list changes.
+                let keep = match &m.list {
+                    Some(Ok(old)) => old.get(m.row).map(|o| o.name.clone()),
+                    _ => None,
+                };
+                let keep = keep.unwrap_or(self.model.clone());
+                m.row = v.iter().position(|x| x.usable && ollama::same(&x.name, &keep)).unwrap_or(0);
+            } else if !m.shown {
+                self.menu = None; // the first request will show the problem
+                return;
+            }
+            m.list = Some(got);
+        }
+        if m.shown && !m.waiting && now - m.asked > 3.0 {
+            (m.rx, m.asked, m.waiting) = (fetch(ctx), now, true);
+        }
+        ctx.request_repaint_after(Duration::from_millis(500));
+    }
+
+    fn pick_model(&mut self, ctx: &Context, name: String) {
+        self.menu = None;
+        self.say(ctx, format!("Model: {name}"));
+        ollama::remember(&name);
+        self.model = name;
+        self.send(Cmd::Model(self.model.clone()));
+    }
+
+    /// Keys while the picker is open.
+    fn menu_key(&mut self, ctx: &Context, k: Key) {
+        let Some(m) = &mut self.menu else { return };
+        let names: Vec<String> = match &m.list {
+            Some(Ok(v)) => v.iter().filter(|x| x.usable).map(|x| x.name.clone()).collect(),
+            _ => vec![],
+        };
+        match k {
+            Key::Escape | Key::M => self.menu = None,
+            Key::ArrowUp => (m.row, m.jump) = (m.row.saturating_sub(1), true),
+            Key::ArrowDown => (m.row, m.jump) = ((m.row + 1).min(names.len().saturating_sub(1)), true),
+            Key::Enter => {
+                if let Some(n) = names.get(m.row) {
+                    self.pick_model(ctx, n.clone());
+                }
+            }
+            _ => {
+                if let Some(n) = NUMS.iter().position(|n| *n == k).and_then(|i| names.get(i)) {
+                    self.pick_model(ctx, n.clone());
+                }
+            }
+        }
+    }
+
+    /// Popup with the models Ollama has.
+    fn models(&mut self, ctx: &Context, now: f64, w: Rect) {
+        let Some(m) = self.menu.as_mut().filter(|m| m.shown) else { return };
+        let (list, row, jump) = (m.list.clone(), m.row, std::mem::take(&mut m.jump));
+        let p = ease(self.appear(now, hash("models"), 0.0, 0.3));
+        let (rows, hidden, note) = match list {
+            None => (vec![], vec![], "Asking Ollama...".to_string()),
+            Some(Err(e)) => (vec![], vec![], e),
+            Some(Ok(v)) => {
+                let (yes, no): (Vec<_>, Vec<_>) = v.into_iter().partition(|m| m.usable);
+                let note = if yes.is_empty() { format!("Ollama has no model that can read pictures. Run this in a terminal, and it will show up here: ollama pull {}", ollama::DEFAULT) } else { String::new() };
+                (yes, no, note)
+            }
+        };
+        const ROW: f32 = 62.0;
+        const HEAD: f32 = 56.0;
+        let foot = if hidden.is_empty() { 0.0 } else { 42.0 };
+        let tall = if rows.is_empty() { 110.0 } else { rows.len() as f32 * ROW };
+        let size = vec2((w.width() - 32.0).min(560.0), (HEAD + tall + foot).min(w.height() - 32.0));
+        let r = Rect::from_center_size(w.center() + vec2(0.0, 14.0 * (1.0 - p)), size);
+        let (mut picked, mut aimed) = (None, None);
+        Area::new(Id::new("models")).order(Order::Foreground).fixed_pos(w.min).show(ctx, |ui| {
+            // Covers the window, so nothing behind it can be clicked.
+            let back = ui.allocate_rect(w, Sense::click());
+            ui.painter().rect_filled(w, 0.0, Color32::from_black_alpha((190.0 * p) as u8));
+            ui.painter().rect_filled(r, 0.0, gray(8.0).gamma_multiply(p));
+            let inner = Rect::from_min_max(pos2(r.left(), r.top() + HEAD), pos2(r.right(), r.bottom() - foot));
+            self.heading(ui, now, hash("models"), 0.0, "Choose a model", r.min + vec2(24.0, 21.0), p);
+            let x = Rect::from_min_size(pos2(r.right() - HEAD, r.top()), Vec2::splat(HEAD));
+            self.cell(ui, now, "models-close", x, icons::CLOSE, "Close", "Esc", Key::Escape, true);
+            let line = |ui: &Ui, s: String, size: f32, fam: FontFamily, width: f32| {
+                let mut j = text::LayoutJob::simple_singleline(s, FontId::new(size, fam), Color32::PLACEHOLDER);
+                j.wrap = text::TextWrapping::truncate_at_width(width);
+                ui.fonts(|f| f.layout_job(j))
+            };
+            if !note.is_empty() {
+                let g = ui.painter().layout(note, FontId::proportional(15.0), Color32::PLACEHOLDER, r.width() - 48.0);
+                ui.painter().galley(inner.min + vec2(24.0, 18.0), g, SOFT.gamma_multiply(p));
+            }
+            let mut c = ui.new_child(UiBuilder::new().max_rect(inner).id_salt("model-rows"));
+            c.set_clip_rect(inner);
+            ScrollArea::vertical().auto_shrink(false).show(&mut c, |ui| {
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                for (i, m) in rows.iter().enumerate() {
+                    let (b, res) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                    let on = i == row;
+                    if on && jump {
+                        ui.scroll_to_rect(b, None);
+                    }
+                    let h = ui.ctx().animate_bool_with_time_and_easing(Id::new(("model", &m.name)), on, 0.18, ease);
+                    let q = ui.painter();
+                    q.rect_filled(b, 0.0, gray(8.0 + 22.0 * h).gamma_multiply(p));
+                    q.hline(b.x_range(), b.top(), Stroke::new(1.0_f32, LINE.gamma_multiply(p)));
+                    q.rect_filled(Rect::from_min_size(b.min, vec2(2.0, ROW * h)), 0.0, TEXT.gamma_multiply(p));
+                    if i < NUMS.len() {
+                        q.text(pos2(b.left() + 24.0, b.center().y), Align2::LEFT_CENTER, i + 1, FontId::new(13.0, display()), FAINT.gamma_multiply(p));
+                    }
+                    let current = ollama::same(&m.name, &self.model);
+                    if current {
+                        icon(q, icons::CHECK, pos2(b.right() - 32.0, b.center().y), 20.0, 1.0, TEXT.gamma_multiply(p));
+                    }
+                    let width = b.width() - 54.0 - 60.0;
+                    q.galley(pos2(b.left() + 54.0, b.top() + 12.0), line(ui, m.name.clone(), 16.0, FontFamily::Proportional, width), TEXT.gamma_multiply(p));
+                    q.galley(pos2(b.left() + 54.0, b.top() + 35.0), line(ui, about(m), 12.5, FontFamily::Proportional, width), SOFT.gamma_multiply(p));
+                    if res.hovered() && ui.input(|i| i.pointer.delta() != Vec2::ZERO) {
+                        aimed = Some(i);
+                    }
+                    if res.clicked() {
+                        picked = Some(m.name.clone());
+                    }
+                    res.on_hover_cursor(CursorIcon::PointingHand);
+                }
+            });
+            if !hidden.is_empty() {
+                let names: Vec<_> = hidden.iter().map(|m| m.name.as_str()).collect();
+                let f = Rect::from_min_max(pos2(r.left(), r.bottom() - foot), r.max);
+                ui.painter().hline(f.x_range(), f.top(), Stroke::new(1.0_f32, LINE.gamma_multiply(p)));
+                let g = line(ui, format!("Can't read pictures: {}", names.join(", ")), 12.5, FontFamily::Proportional, f.width() - 48.0);
+                ui.painter().galley(pos2(f.left() + 24.0, f.center().y - g.size().y / 2.0), g, FAINT.gamma_multiply(p));
+            }
+            ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0_f32, gray(74.0).gamma_multiply(p)), StrokeKind::Inside);
+            if back.clicked() && back.interact_pointer_pos().is_some_and(|c| !r.contains(c)) {
+                self.menu = None;
+            }
+        });
+        // The mouse and the keyboard move the same highlight.
+        if let (Some(m), Some(i)) = (&mut self.menu, aimed) {
+            m.row = i;
+        }
+        if let Some(n) = picked {
+            self.pick_model(ctx, n);
+        }
+    }
+
     fn act(&mut self, ctx: &Context, k: Key) {
         match k {
+            Key::Escape => self.menu = None,
             Key::Enter => self.send(Cmd::Now),
             Key::D => self.send(Cmd::Deep),
             Key::A => {
@@ -709,10 +912,7 @@ impl App {
                 self.say(ctx, if self.paused { "Paused" } else { "Watching again" });
             }
             Key::M => {
-                let next = MODELS.iter().position(|m| *m == self.model).map_or(0, |i| (i + 1) % MODELS.len());
-                self.model = MODELS[next].into();
-                self.send(Cmd::Model(self.model.clone()));
-                self.say(ctx, format!("Model: {}", self.model));
+                self.open_models(ctx, true);
             }
             Key::T => {
                 self.gap = (self.gap + 1) % GAPS.len();
@@ -808,12 +1008,21 @@ impl eframe::App for App {
         self.receive();
         let now = ctx.input(|i| i.time);
         self.moving = false;
+        self.refresh_models(ctx, now);
+        let open = self.menu.as_ref().is_some_and(|m| m.shown);
+        if open {
+            for e in ctx.input(|i| i.events.clone()) {
+                if let egui::Event::Key { key, pressed: true, .. } = e {
+                    self.menu_key(ctx, key);
+                }
+            }
+        }
         for k in [Key::Enter, Key::D, Key::A, Key::X, Key::C, Key::P, Key::Space, Key::M, Key::T, Key::W, Key::ArrowLeft, Key::ArrowRight, Key::F, Key::Q] {
-            if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: true, repeat: false, .. } if *key == k))) {
+            if !open && ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: true, repeat: false, .. } if *key == k))) {
                 self.act(ctx, k);
             }
         }
-        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) {
+        if !open && ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) {
             self.act(ctx, Key::C);
         }
         CentralPanel::default().frame(Frame::NONE.fill(Color32::BLACK)).show(ctx, |ui| {
@@ -890,6 +1099,7 @@ impl eframe::App for App {
                     self.moving = true;
                 }
             }
+            self.models(ctx, now, w);
             self.tooltip(ui, now, w);
             ui.painter().rect_stroke(w, 0.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
             if !cfg!(target_os = "macos") {
