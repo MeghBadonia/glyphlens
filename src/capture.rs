@@ -79,5 +79,17 @@ pub fn fingerprint(b: &[u8]) -> Result<Vec<i32>> {
 
 /// True when more than a clock- or cursor-sized area differs.
 pub fn changed(a: &[i32], b: &[i32]) -> bool {
-    a.len() != b.len() || a.iter().zip(b).filter(|(x, y)| (*x - *y).abs() > 8).count() >= 20
+    differs(a, b) >= 20
+}
+
+/// True when much of the screen differs, as when another page opens.
+pub fn replaced(a: &[i32], b: &[i32]) -> bool {
+    differs(a, b) >= GW * GH / 7
+}
+
+fn differs(a: &[i32], b: &[i32]) -> usize {
+    if a.len() != b.len() {
+        return usize::MAX;
+    }
+    a.iter().zip(b).filter(|(x, y)| (*x - *y).abs() > 8).count()
 }

@@ -3,6 +3,7 @@ use crate::capture::Screen;
 use crate::ollama::{self, Answer, Model, Sure};
 use crate::icons::{self, Icon};
 use crate::shapes::*;
+use crate::store::Store;
 use crate::watch::{Busy, Cmd, Msg};
 use eframe::egui::{self, *};
 use std::collections::HashMap;
@@ -29,6 +30,9 @@ fn hash(x: impl Hash) -> u64 {
 fn display() -> FontFamily {
     FontFamily::Name("display".into())
 }
+
+/// How many answers the window can go back through.
+const HISTORY: usize = 200;
 
 pub const GAPS: [(u64, &str); 3] = [(3, "Instant"), (10, "Every 10s"), (30, "Every 30s")];
 
@@ -81,6 +85,14 @@ fn about(m: &Model) -> String {
     v.join("  \u{b7}  ")
 }
 
+/// The system prompt being edited.
+struct Editor {
+    text: String,
+    new: bool,
+    /// "Delete saved answers" was clicked once.
+    sure: bool,
+}
+
 pub struct App {
     tx: Sender<Cmd>,
     rx: Receiver<Msg>,
@@ -103,6 +115,11 @@ pub struct App {
     tip: Option<(Rect, String, String)>,
     ghost: (&'static str, f64),
     menu: Option<Menu>,
+    editor: Option<Editor>,
+    prompt: String,
+    store: Store,
+    /// An answer has come in since the app opened.
+    answered: bool,
 }
 
 /// Wide-set small capitals, like the site's labels.
@@ -115,7 +132,7 @@ fn label(p: &Painter, s: &str, size: f32, gap: f32) -> Arc<Galley> {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext, tx: Sender<Cmd>, rx: Receiver<Msg>, model: String, gap: usize) -> Self {
+    pub fn new(cc: &eframe::CreationContext, tx: Sender<Cmd>, rx: Receiver<Msg>, store: Store, model: String, prompt: String, gap: usize) -> Self {
         const DISPLAY: &[u8] = include_bytes!("../fonts/display.ttf");
         let mut f = FontDefinitions::default();
         for (n, b) in [("display", DISPLAY), ("sans", &include_bytes!("../fonts/sans.ttf")[..]), ("code", &include_bytes!("../fonts/mono.ttf")[..])] {
@@ -132,10 +149,12 @@ impl App {
             s.visuals.panel_fill = Color32::BLACK;
             s.interaction.selectable_labels = false;
         });
+        let history = store.answers(HISTORY as u32).into_iter().map(|(a, _)| a).collect::<Vec<_>>();
         let mut app = App {
             tx, rx, stage: Stage::Waiting, busy: Busy::No, paused: false, model, gap, pages: 0,
-            history: vec![], at: 0, live: None, seen: HashMap::new(), sizes: HashMap::new(), toast: None, copied: -9.0,
+            at: history.len().saturating_sub(1), history, live: None, seen: HashMap::new(), sizes: HashMap::new(), toast: None, copied: -9.0,
             moving: false, type_: Lettering::new(DISPLAY), mouse: pos2(-999.0, -999.0), tip: None, ghost: ("", 0.0), menu: None,
+            editor: None, prompt, store, answered: false,
         };
         app.open_models(&cc.egui_ctx, false);
         app
@@ -152,35 +171,44 @@ impl App {
     fn receive(&mut self) {
         while let Ok(m) = self.rx.try_recv() {
             match m {
-                Msg::Picking => self.stage = Stage::Picking,
+                Msg::Picking => {
+                    self.live = None;
+                    self.stage = Stage::Picking;
+                }
                 Msg::Choose(v) => self.stage = Stage::Choose(v),
-                Msg::Watching => self.stage = if self.history.is_empty() { Stage::Waiting } else { Stage::Show },
+                Msg::Watching => self.stage = if !self.answered { Stage::Waiting } else { Stage::Show },
                 Msg::Busy(b) => {
                     self.busy = b;
-                    if b == Busy::No {
-                        self.live = None;
-                    }
                 }
                 Msg::Pages(n) => self.pages = n,
-                Msg::Partial(a) => {
+                Msg::Solving(a) => {
                     self.live = Some(a);
                     self.stage = Stage::Show;
                 }
-                Msg::Answer(a) => {
+                Msg::Same(a) => {
                     self.live = None;
+                    self.answered = true;
+                    self.at = self.history.iter().rposition(|h| *h == a).unwrap_or_else(|| {
+                        self.history.push(a);
+                        self.history.len() - 1
+                    });
+                    self.stage = Stage::Show;
+                }
+                Msg::Answer(a, full) => {
+                    self.live = None;
+                    self.answered = true;
+                    self.store.save(&a, &full);
                     self.history.push(a);
-                    if self.history.len() > 200 {
+                    if self.history.len() > HISTORY {
                         self.history.remove(0);
                     }
                     self.at = self.history.len() - 1;
                     self.stage = Stage::Show;
                 }
-                Msg::Revised(a) => {
-                    if let Some(l) = self.history.last_mut() {
-                        *l = a;
-                    }
+                Msg::NoQuestion => {
+                    self.live = None;
+                    self.stage = Stage::NoQuestion;
                 }
-                Msg::NoQuestion => self.stage = Stage::NoQuestion,
                 Msg::Error(e) => self.stage = Stage::Error(e),
             }
         }
@@ -317,6 +345,11 @@ impl App {
             self.code(ui, now, key, &a.code, r, fade);
             return;
         }
+        if a.question.is_empty() && a.why.is_empty() && a.letters.is_empty() {
+            self.heading(ui, now, key, 0.0, "Answer", pos2(x, body.top() + 18.0), fade);
+            self.text(ui, now, hash((key, &a.answer)), 0.05, &a.answer, face(&a.answer, 200), inside(body), (11.0, 64.0), col(TEXT));
+            return;
+        }
         let h = body.height();
         let (q_end, s_top) = if a.letters.is_empty() { (0.34, 0.34) } else { (0.27, 0.72) };
         let q = Rect::from_min_max(body.min, pos2(body.right(), body.top() + h * q_end));
@@ -447,7 +480,7 @@ impl App {
             let info = format!("{} x {}{}", m.size.0, m.size.1, if m.main { ", main screen" } else { "" });
             ui.painter().galley(pos2(r.left() + 24.0, r.bottom() - 66.0), line(m.name.clone(), 17.0, display()), TEXT.gamma_multiply(p));
             ui.painter().galley(pos2(r.left() + 24.0, r.bottom() - 40.0), line(info, 13.0, FontFamily::Proportional), SOFT.gamma_multiply(p));
-            if res.clicked() || self.menu.as_ref().map_or(true, |m| !m.shown) && NUMS.get(i).is_some_and(|k| ui.input(|s| s.key_pressed(*k))) {
+            if res.clicked() || self.editor.is_none() && self.menu.as_ref().map_or(true, |m| !m.shown) && NUMS.get(i).is_some_and(|k| ui.input(|s| s.key_pressed(*k))) {
                 picked = Some(m.id);
             }
         }
@@ -460,7 +493,7 @@ impl App {
     /// Huge, almost invisible word in the corner.
     fn ghost(&mut self, ui: &Ui, now: f64, body: Rect) {
         let word = match (self.busy, self.paused) {
-            (Busy::Checking, _) => "CHECK",
+            (Busy::Try(_) | Busy::Judging, _) => "CHECK",
             (Busy::Reading, _) => "READ",
             (_, true) => "PAUSE",
             _ => "LIVE",
@@ -481,7 +514,7 @@ impl App {
     }
 
     /// A square icon cell: fills, lifts and underlines on hover, flashes on click.
-    fn cell(&mut self, ui: &Ui, now: f64, id: &str, r: Rect, ic: Icon, tip: &str, cap: &str, key: Key, on: bool) {
+    fn cell(&mut self, ui: &Ui, now: f64, id: &str, r: Rect, ic: Icon, tip: &str, cap: &str, key: Key, on: bool) -> bool {
         let res = ui.interact(r, Id::new(id), if on { Sense::click() } else { Sense::hover() });
         let ctx = ui.ctx();
         let h = ctx.animate_bool_with_time_and_easing(Id::new((id, "h")), res.hovered() && on, 0.22, ease);
@@ -508,9 +541,11 @@ impl App {
         if res.hovered() {
             self.tip = Some((r, tip.into(), cap.into()));
         }
+        let clicked = res.clicked();
         if on {
             res.on_hover_cursor(CursorIcon::PointingHand);
         }
+        clicked
     }
 
     fn top(&mut self, ui: &mut Ui, now: f64, bar: Rect) {
@@ -541,7 +576,10 @@ impl App {
         }
         let st = match (self.busy, self.paused) {
             (Busy::Reading, _) => "Reading",
-            (Busy::Checking, _) => "Double-checking",
+            (Busy::Try(1), _) => "Check 1 of 3",
+            (Busy::Try(2), _) => "Check 2 of 3",
+            (Busy::Try(_), _) => "Check 3 of 3",
+            (Busy::Judging, _) => "Comparing",
             (_, true) => "Paused",
             _ if err => "Problem",
             _ if matches!(self.stage, Stage::Picking | Stage::Choose(_)) => "Choose a screen",
@@ -551,19 +589,20 @@ impl App {
         let g = label(ui.painter(), st, 10.5, 3.0);
         let at = pos2(bar.center().x - g.size().x / 2.0, y - g.size().y / 2.0);
         let clip = Rect::from_min_size(at, g.size()).expand2(vec2(4.0, 1.0));
-        let roomy = bar.width() > 640.0;
+        let roomy = bar.width() > 760.0;
         if roomy {
             ui.painter().with_clip_rect(clip).galley(at + vec2(0.0, 14.0 * (1.0 - p)), g, SOFT);
         }
 
         let mt = format!("Model: {}", self.model);
         let gt = format!("Pace: {}", GAPS[self.gap].1);
-        let items: [(&str, Icon, &str, &str, Key); 5] = [
+        let items: [(&str, Icon, &str, &str, Key); 6] = [
             ("close", icons::CLOSE, "Quit", "Q", Key::Q),
             ("full", icons::MAX, "Full screen", "F", Key::F),
             ("screen", icons::MONITOR, "Choose screen", "W", Key::W),
             ("gap", if self.gap == 0 { icons::ZAP } else { icons::TIMER }, &gt, "T", Key::T),
             ("model", icons::SPARKLES, &mt, "M", Key::M),
+            ("prompt", icons::SLIDERS, "System prompt", "S", Key::S),
         ];
         let w = 48.0;
         for (i, (id, ic, tip, cap, key)) in items.into_iter().enumerate() {
@@ -593,7 +632,7 @@ impl App {
         ];
         let right: [(&str, Icon, &str, &str, Key, bool); 3] = [
             ("copy", if copied { icons::CHECK } else { icons::COPY }, "Copy answer", "C", Key::C, has),
-            ("prev", icons::LEFT, "Earlier answer", "\u{2190}", Key::ArrowLeft, has && self.at > 0),
+            ("prev", icons::LEFT, "Earlier answer", "\u{2190}", Key::ArrowLeft, has && (self.at > 0 || !matches!(self.stage, Stage::Show))),
             ("next", icons::RIGHT, "Later answer", "\u{2192}", Key::ArrowRight, has && self.at + 1 < self.history.len()),
         ];
         let (w, pw) = (54.0f32.min(bar.width() / 9.0), 88.0f32.min(bar.width() / 5.5));
@@ -721,6 +760,96 @@ impl App {
         }
     }
 
+    fn save_prompt(&mut self, ctx: &Context) {
+        let Some(e) = self.editor.take() else { return };
+        self.prompt = e.text;
+        // The built-in prompt isn't stored, so a better one in a later version gets used.
+        let own = (self.prompt != ollama::SYSTEM).then_some(self.prompt.as_str());
+        let saved = self.store.set("prompt", own);
+        self.say(ctx, if saved { "Prompt saved" } else { "Prompt changed until you quit" });
+        self.send(Cmd::Prompt(self.prompt.clone()));
+    }
+
+    fn button(&self, ui: &Ui, id: &str, r: Rect, s: &str, solid: bool) -> bool {
+        let res = ui.interact(r, Id::new(id), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        let h = ui.ctx().animate_bool_with_time_and_easing(Id::new((id, "h")), res.hovered(), 0.18, ease);
+        ui.painter().rect_filled(r, 0.0, if solid { gray(245.0 - 40.0 * h) } else { gray(8.0 + 30.0 * h) });
+        ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0_f32, gray(74.0)), StrokeKind::Inside);
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, s, FontId::proportional(13.0), if solid { Color32::BLACK } else { TEXT });
+        res.clicked()
+    }
+
+    /// Popup for editing the system prompt.
+    fn prompt_editor(&mut self, ctx: &Context, now: f64, w: Rect) {
+        // Taken out while it is drawn, and put back unless something closed it.
+        let Some(mut e) = self.editor.take() else { return };
+        let p = ease(self.appear(now, hash("prompt"), 0.0, 0.3));
+        let size = vec2((w.width() - 32.0).min(720.0), (w.height() - 32.0).min(540.0));
+        let r = Rect::from_center_size(w.center() + vec2(0.0, 14.0 * (1.0 - p)), size);
+        let (mut close, mut save) = (false, false);
+        Area::new(Id::new("prompt-editor")).order(Order::Foreground).fixed_pos(w.min).show(ctx, |ui| {
+            // Covers the window, so nothing behind it can be clicked. Clicks here don't close it,
+            // because that could lose what was typed.
+            ui.allocate_rect(w, Sense::click());
+            ui.painter().rect_filled(w, 0.0, Color32::from_black_alpha((190.0 * p) as u8));
+            ui.painter().rect_filled(r, 0.0, gray(8.0).gamma_multiply(p));
+            self.heading(ui, now, hash("prompt"), 0.0, "System prompt", r.min + vec2(24.0, 21.0), p);
+            let x = Rect::from_min_size(pos2(r.right() - 56.0, r.top()), Vec2::splat(56.0));
+            close = self.cell(ui, now, "prompt-close", x, icons::CLOSE, "Cancel", "Esc", Key::Escape, true);
+
+            let hint = "To fill each part of the window, keep names such as QUESTION: and ANSWER: at the start of a line. Leave this empty to send no system prompt.";
+            let g = ui.painter().layout(hint.into(), FontId::proportional(12.5), Color32::PLACEHOLDER, r.width() - 48.0);
+            let foot = r.bottom() - 62.0;
+            let top = foot - g.size().y - 10.0;
+            ui.painter().galley(pos2(r.left() + 24.0, top + 8.0), g, SOFT.gamma_multiply(p));
+
+            let b = Rect::from_min_max(pos2(r.left() + 24.0, r.top() + 56.0), pos2(r.right() - 24.0, top));
+            ui.painter().rect_filled(b, 0.0, Color32::BLACK);
+            ui.painter().rect_stroke(b, 0.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
+            let inner = b.shrink2(vec2(12.0, 8.0));
+            let mut c = ui.new_child(UiBuilder::new().max_rect(inner).id_salt("prompt-text"));
+            c.set_clip_rect(inner);
+            ScrollArea::vertical().auto_shrink(false).show(&mut c, |ui| {
+                let edit = TextEdit::multiline(&mut e.text).font(FontId::monospace(13.0)).text_color(TEXT).frame(false).margin(Margin::ZERO).desired_width(f32::INFINITY);
+                let res = ui.add_sized(vec2(ui.available_width(), inner.height()), edit);
+                if std::mem::take(&mut e.new) {
+                    res.request_focus();
+                }
+            });
+
+            let at = |right: f32, width: f32| Rect::from_min_size(pos2(r.right() - 24.0 - right - width, foot + 12.0), vec2(width, 34.0));
+            save = self.button(ui, "prompt-save", at(0.0, 84.0), "Save", true);
+            if self.button(ui, "prompt-default", at(94.0, 104.0), "Use default", false) {
+                e.text = ollama::SYSTEM.into();
+            }
+            let d = Rect::from_min_size(pos2(r.left() + 24.0, foot + 12.0), vec2((r.width() - 48.0 - 208.0).min(176.0), 34.0));
+            if !self.history.is_empty() && self.button(ui, "forget", d, if e.sure { "Click again to delete" } else { "Delete all answers" }, false) {
+                if e.sure {
+                    self.forget(ui.ctx());
+                }
+                e.sure = !e.sure;
+            }
+            ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0_f32, gray(74.0).gamma_multiply(p)), StrokeKind::Inside);
+        });
+        if !close {
+            self.editor = Some(e);
+        }
+        if save {
+            self.save_prompt(ctx);
+        }
+    }
+
+    fn forget(&mut self, ctx: &Context) {
+        self.send(Cmd::Forget);
+        self.live = None;
+        let gone = self.store.clear() || !self.store.works();
+        (self.history, self.at) = (vec![], 0);
+        if matches!(self.stage, Stage::Show) {
+            self.stage = Stage::Waiting;
+        }
+        self.say(ctx, if gone { "Answers deleted" } else { "Could not delete the saved answers" });
+    }
+
     fn open_models(&mut self, ctx: &Context, shown: bool) {
         self.seen.remove(&hash("models"));
         self.menu = Some(Menu { shown, rx: fetch(ctx), list: None, asked: ctx.input(|i| i.time), waiting: true, row: 0, jump: false });
@@ -762,7 +891,7 @@ impl App {
     fn pick_model(&mut self, ctx: &Context, name: String) {
         self.menu = None;
         self.say(ctx, format!("Model: {name}"));
-        ollama::remember(&name);
+        self.store.set("model", Some(&name));
         self.model = name;
         self.send(Cmd::Model(self.model.clone()));
     }
@@ -899,7 +1028,7 @@ impl App {
                 self.say(ctx, "Pages cleared");
             }
             Key::C => {
-                if let Some(a) = self.history.get(self.at) {
+                if let Some(a) = self.history.get(self.at).filter(|_| self.live.is_none() && matches!(self.stage, Stage::Show)) {
                     let l: String = a.letters.iter().map(|c| format!("{c} ")).collect();
                     ctx.copy_text(if a.code.is_empty() { format!("{l}{}", a.answer) } else { a.code.clone() });
                     self.copied = ctx.input(|i| i.time);
@@ -911,17 +1040,26 @@ impl App {
                 self.send(Cmd::Pause(self.paused));
                 self.say(ctx, if self.paused { "Paused" } else { "Watching again" });
             }
+            Key::S => {
+                self.seen.remove(&hash("prompt"));
+                self.editor = Some(Editor { text: self.prompt.clone(), new: true, sure: false });
+            }
             Key::M => {
                 self.open_models(ctx, true);
             }
             Key::T => {
                 self.gap = (self.gap + 1) % GAPS.len();
                 self.send(Cmd::Gap(Duration::from_secs(GAPS[self.gap].0)));
+                self.store.set("pace", Some(&GAPS[self.gap].0.to_string()));
                 self.say(ctx, format!("Pace: {}", GAPS[self.gap].1));
             }
             Key::W => self.send(Cmd::Share),
+            Key::ArrowLeft | Key::ArrowRight if self.live.is_some() => {}
             Key::ArrowLeft if !self.history.is_empty() => {
-                self.at = self.at.saturating_sub(1);
+                // From any other view, the first press shows the newest answer.
+                if matches!(self.stage, Stage::Show) {
+                    self.at = self.at.saturating_sub(1);
+                }
                 self.stage = Stage::Show;
             }
             Key::ArrowRight if !self.history.is_empty() => {
@@ -1010,14 +1148,22 @@ impl eframe::App for App {
         self.moving = false;
         self.refresh_models(ctx, now);
         let open = self.menu.as_ref().is_some_and(|m| m.shown);
+        let editing = self.editor.is_some();
         if open {
             for e in ctx.input(|i| i.events.clone()) {
                 if let egui::Event::Key { key, pressed: true, .. } = e {
                     self.menu_key(ctx, key);
                 }
             }
+        } else if self.editor.is_some() {
+            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                self.editor = None;
+            } else if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S)) {
+                self.save_prompt(ctx);
+            }
         }
-        for k in [Key::Enter, Key::D, Key::A, Key::X, Key::C, Key::P, Key::Space, Key::M, Key::T, Key::W, Key::ArrowLeft, Key::ArrowRight, Key::F, Key::Q] {
+        let open = open || editing;
+        for k in [Key::Enter, Key::D, Key::A, Key::X, Key::C, Key::P, Key::Space, Key::M, Key::S, Key::T, Key::W, Key::ArrowLeft, Key::ArrowRight, Key::F, Key::Q] {
             if !open && ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: true, repeat: false, .. } if *key == k))) {
                 self.act(ctx, k);
             }
@@ -1062,10 +1208,8 @@ impl eframe::App for App {
                 ui.painter().add(m);
             }
 
-            // An old answer goes dark while a new question is read, and steps back when paused.
-            let stale = self.busy == Busy::Reading && self.live.is_none();
-            let fade = (1.0 - 0.74 * ctx.animate_bool_with_time(Id::new("stale"), stale, 0.35))
-                * (1.0 - 0.45 * ctx.animate_bool_with_time(Id::new("rest"), self.paused, 0.4));
+            // The answer steps back when paused. It stays bright while the screen is read again.
+            let fade = 1.0 - 0.45 * ctx.animate_bool_with_time(Id::new("rest"), self.paused, 0.4);
             match &self.stage {
                 Stage::Picking => self.hero(ui, now, "Start", "Choose", "a screen", "Pick the monitor to watch in your desktop's share dialog.", body, fade),
                 Stage::Choose(v) => {
@@ -1099,6 +1243,7 @@ impl eframe::App for App {
                     self.moving = true;
                 }
             }
+            self.prompt_editor(ctx, now, w);
             self.models(ctx, now, w);
             self.tooltip(ui, now, w);
             ui.painter().rect_stroke(w, 0.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);

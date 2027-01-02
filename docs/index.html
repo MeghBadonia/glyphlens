@@ -95,7 +95,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;m
       <div><h3>Spots new questions</h3><p>Move to the next question and it starts reading about a second after the screen settles.</p></div>
       <div><h3>Answers you can't miss</h3><p>A, B, C and D fill the window. If several options are right, they stand side by side.</p></div>
       <div><h3>Solves code</h3><p>Coding problems get a full solution in the language on screen, ready to copy.</p></div>
-      <div><h3>Checks itself</h3><p>When Gemma isn't confident, it solves the question again separately, thinking it through first.</p></div>
+      <div><h3>Checks itself</h3><p>Each new question is solved up to three times from scratch, and the answer that wins the vote is shown.</p></div>
       <div><h3>Reads long questions</h3><p>Add several screens as pages and they're read together.</p></div>
       <div><h3>Pauses instantly</h3><p>Press space and no new checks start until you resume.</p></div>
     </div>
@@ -112,7 +112,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;m
     <div class="wrap steps">
       <div><h3>First, Ollama and Gemma</h3><p>Glyphlens gets its answers from Google's Gemma 4 model, running on your own computer. Install <a href="https://ollama.com/download">Ollama</a>, then download the model. It takes several gigabytes.</p>
         <p class="os">Ollama</p><div class="code"><pre>curl -fsSL https://ollama.com/install.sh | sh</pre><button type="button">Copy</button></div>
-        <p class="os">Gemma</p><div class="code"><pre>ollama pull gemma4:e4b</pre><button type="button">Copy</button></div></div>
+        <p class="os">Gemma</p><div class="code"><pre>ollama pull gemma4:12b-it-qat</pre><button type="button">Copy</button></div></div>
       <div><h3>Then, Glyphlens</h3><p>One command for any Linux with glibc 2.35 or newer, on Intel/AMD or ARM. It doesn't need root, and tells you if anything else is needed.</p>
         <div class="code"><pre>curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh | sh</pre><button type="button">Copy</button></div></div>
       <p class="note">Open Glyphlens from your app menu and pick the monitor to watch. The <a href="https://github.com/MeghBadonia/glyphlens#readme">README</a> has every shortcut, updating, removing and building from source.</p>
@@ -121,7 +121,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;m
   <section>
     <h2>Good to know</h2>
     <div class="wrap two">
-      <div><h3>What gets sent</h3><p>When the screen changes, a picture of the whole shared monitor goes to Ollama on your own computer, unless you set up a remote or cloud model. Glyphlens has no server or tracking, and doesn't save your screenshots.</p></div>
+      <div><h3>What gets sent</h3><p>When the screen changes, a picture of the whole shared monitor goes to Ollama on your own computer, unless you set up a remote or cloud model. Glyphlens has no server or tracking, and doesn't save your screenshots. Your settings and answers are kept only on your computer, and you can delete the answers in the app.</p></div>
       <div><h3>Use it fairly</h3><p>It's for practice, study and your own work, not for exams, graded tests or interviews that don't allow AI help. AI answers can be wrong, so check what matters.</p></div>
     </div>
   </section>

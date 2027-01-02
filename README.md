@@ -23,10 +23,10 @@ It runs on **Linux**, on Intel/AMD and ARM computers. It's a small native app wr
 - **Notices new questions by itself**, about a second after the screen settles.
 - **Big answers.** A, B, C and D fill the window. If several options are right, they appear side by side.
 - **Coding problems** get a full solution, ready to copy.
-- **Double-checks itself.** If Gemma isn't confident, it solves the question again separately, thinking it through first.
+- **Double-checks itself.** Each new question is solved up to three times from scratch, and the answer that wins the vote is shown.
 - **Long questions.** Add several screens and they are read together.
 - **Pause** with one click or the space bar. While paused, no new checks start.
-- **History** of the answers since you opened the app.
+- **History** of your last 200 answers, kept when you close the app.
 
 ## Install
 
@@ -38,17 +38,17 @@ Install [Ollama](https://ollama.com/download). On Linux:
 curl -fsSL https://ollama.com/install.sh | sh
 ```
 
-Then download the model. It takes several gigabytes:
+Then download the model. It is about 7 GB:
 
 ```bash
-ollama pull gemma4:e4b
+ollama pull gemma4:12b-it-qat
 ```
 
 | Model | Choose it for |
 |---|---|
 | `gemma4:e2b` | Speed, or a computer with less memory |
-| `gemma4:e4b` | The default |
-| `gemma4:12b` | Better answers, with a stronger graphics card |
+| `gemma4:e4b` | Something in between |
+| `gemma4:12b-it-qat` | The best answers of the three. The default, and it runs best on a graphics card with about 10 GB of memory or more |
 
 Pull each one you want to switch between, then press <kbd>M</kbd> in the app to choose. A graphics card makes answers much faster.
 
@@ -95,10 +95,25 @@ Point at any icon to see its name and shortcut.
 | <kbd>C</kbd> | Copy the answer or code |
 | <kbd>←</kbd> <kbd>→</kbd> | Earlier and later answers |
 | <kbd>M</kbd> | Choose a model from the ones in your Ollama |
+| <kbd>S</kbd> | Edit the system prompt |
 | <kbd>T</kbd> | Change pace: instant, every 10 s or every 30 s |
 | <kbd>W</kbd> | Choose another screen |
 | <kbd>F</kbd> | Full screen |
 | <kbd>Q</kbd> | Quit |
+
+Each question goes to the model on its own, with nothing from earlier questions or answers, and the app only tells it to answer every question and how to lay out the reply. Screens with no question are ignored. 
+
+**Several questions on one screen?** They are all answered together. To get just one, highlight its text with the mouse. The answer stays after the highlight is gone, until you highlight another question or move on. Press <kbd>Enter</kbd> with nothing highlighted to answer them all again.
+
+How an answer is made:
+
+1. The model copies the question and its options from the screen, without solving anything.
+2. If that question was answered before, the saved answer is shown again and nothing is solved. So the answer stays the same while you type code, select an option or come back later.
+3. If it is new, it is solved up to three times, each time from scratch. Two matching answers settle it. The third attempt thinks first. If the attempts still differ, as code usually does, the model picks the best one.
+
+The bars show the vote: three when every attempt agreed, two when most did or the model picked between versions of code, one when it had to choose between different answers. Press <kbd>Enter</kbd> or <kbd>D</kbd> to solve a question again. The new answer is then the remembered one, and <kbd>←</kbd> still shows the old one.
+
+To change what it is told, press <kbd>S</kbd> and edit the system prompt. Your version is saved, and **Use default** brings the original back.
 
 The model picker lists every model in your Ollama that can read pictures, from Google or anyone else. Glyphlens remembers your choice. To add one, run `ollama pull` with its name, and it shows up in the list within a few seconds. You can also start with one using `glyphlens --model gemma4:e2b`.
 
@@ -107,7 +122,8 @@ If Ollama runs on another computer or port, set `OLLAMA_HOST`, for example `OLLA
 ## Privacy and usage
 
 - When the screen changes, a picture of the **whole shared monitor** goes to Ollama on your own computer. It leaves your computer only if you point `OLLAMA_HOST` at another one, or choose one of Ollama's cloud models.
-- Glyphlens has no server and no tracking. It doesn't save your screenshots or answers to disk.
+- Glyphlens has no server and no tracking. It never saves your screenshots.
+- Your settings and last 1,000 answers are saved in a small database on your computer, `~/.local/share/glyphlens/glyphlens.db`. To delete the answers, press <kbd>S</kbd>, then **Delete all answers**.
 - There are no usage limits, but each answer keeps your graphics card or processor busy. A video playing on the shared screen causes constant work, so pause first.
 
 ## Use it fairly
@@ -130,10 +146,12 @@ cargo build --release
 | `src/capture/` | Reads the screen: desktop portal and PipeWire |
 | `src/capture.rs` | Spots changes in the picture |
 | `src/watch.rs` | Decides when to ask |
+| `src/question.rs` | Recognises questions and counts the votes |
+| `src/store.rs` | Saves settings and answers |
 | `src/ollama.rs` | Talks to Ollama and reads the reply |
 | `src/app.rs`, `src/shapes.rs` | The window, lettering and animations |
 
-GitHub Actions builds the program on each push. Pushing a tag such as `v0.3.0` publishes it as a release. The scripts are in [`packaging/`](packaging).
+GitHub Actions builds the program on each push. Pushing a tag such as `v0.5.1` publishes it as a release. The scripts are in [`packaging/`](packaging).
 
 ## Troubleshooting
 

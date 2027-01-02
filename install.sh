@@ -13,6 +13,8 @@ main() {
         rm -f "$BIN/glyphlens" "$DATA/applications/glyphlens.desktop" "$DATA/icons/hicolor/scalable/apps/glyphlens.svg"
         rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/glyphlens"
         echo "Glyphlens removed."
+        data="${XDG_DATA_HOME:-$HOME/.local/share}/glyphlens"
+        [ ! -e "$data" ] || echo "Your settings and saved answers are still in $data. Delete that folder to remove them too."
         return
     fi
     case "$(uname -s)-$(uname -m)" in
@@ -52,7 +54,7 @@ main() {
         echo
         echo "Still needed to get answers: Ollama and a Gemma model"
         echo "  curl -fsSL https://ollama.com/install.sh | sh"
-        echo "  ollama pull gemma4:e4b"
+        echo "  ollama pull gemma4:12b-it-qat"
     fi
 }
 

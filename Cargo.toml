@@ -1,6 +1,6 @@
 [package]
 name = "glyphlens"
-version = "0.3.0"
+version = "0.5.1"
 edition = "2021"
 description = "Watches one of your monitors and answers the question on it, using Gemma on your own computer"
 authors = ["Megh Badonia"]
@@ -16,6 +16,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 lyon_tessellation = "1"
 ttf-parser = "0.25"
 serde_json = "1"
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 
 [target.'cfg(not(windows))'.dependencies]
 eframe = { version = "0.31", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
