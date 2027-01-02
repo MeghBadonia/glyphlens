@@ -19,7 +19,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo test --locked
+      - run: cargo install cargo-generate-rpm --locked
       - run: ./packaging/linux/build.sh
+      - name: Install the .rpm on Fedora
+        run: docker run --rm -v "$PWD/dist:/in" fedora:latest sh -c 'dnf install -y /in/*.rpm && glyphlens --check'
       - name: Install with the script, then answer a question
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb libegl1 libgl1-mesa-dri libxkbcommon-x11-0

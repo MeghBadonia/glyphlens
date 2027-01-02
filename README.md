@@ -62,6 +62,12 @@ curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.
 
 It installs one program into `~/.local/bin`, without root, and adds it to your app menu. If anything else is needed, such as GStreamer for screen capture, it shows the command to install it.
 
+**Fedora package.** On Fedora 40 or newer, you can install the .rpm instead, which brings GStreamer with it. For ARM, replace `x86_64` with `aarch64`. Use either the script or the package, not both.
+
+```bash
+sudo dnf install https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm
+```
+
 ### Update or remove
 
 To update, run the same command again. To remove:
@@ -70,7 +76,7 @@ To update, run the same command again. To remove:
 curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.sh | sh -s -- --uninstall
 ```
 
-If you installed an older version as a .rpm, .deb or Arch package, remove that with your package manager first.
+If you used the .rpm, run the `dnf` command again to update, or `sudo dnf remove glyphlens` to remove it. If you installed an older version as a .deb or Arch package, remove that with your package manager before using the script.
 
 ## Use
 

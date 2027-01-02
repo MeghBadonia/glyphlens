@@ -44,3 +44,21 @@ panic = "abort"
 
 [profile.release.package.image]
 opt-level = 3
+
+[package.metadata.generate-rpm]
+license = "MIT AND OFL-1.1 AND ISC"
+assets = [
+  { source = "target/release/glyphlens", dest = "/usr/bin/glyphlens", mode = "755" },
+  { source = "packaging/linux/glyphlens.desktop", dest = "/usr/share/applications/glyphlens.desktop", mode = "644" },
+  { source = "packaging/glyphlens.svg", dest = "/usr/share/icons/hicolor/scalable/apps/glyphlens.svg", mode = "644" },
+  { source = "LICENSE", dest = "/usr/share/licenses/glyphlens/LICENSE", mode = "644" },
+  { source = "licenses/*", dest = "/usr/share/licenses/glyphlens/", mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+gstreamer1 = "*"
+gstreamer1-plugins-base = "*"
+gstreamer1-plugins-good = "*"
+pipewire-gstreamer = "*"
+libglvnd-egl = "*"
+libxkbcommon = "*"

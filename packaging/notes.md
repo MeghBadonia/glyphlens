@@ -8,10 +8,16 @@ curl -fsSL https://raw.githubusercontent.com/MeghBadonia/glyphlens/main/install.
 
 The script tells you if anything else is needed.
 
+On Fedora 40 or newer, you can use the package instead, which brings GStreamer with it (for ARM, replace `x86_64` with `aarch64`):
+
+```bash
+sudo dnf install https://github.com/MeghBadonia/glyphlens/releases/latest/download/glyphlens-x86_64.rpm
+```
+
 **New**
 - Answers come from Gemma 4 through Ollama. No account or plan is needed.
 - A model picker (press M) with every model in your Ollama that can read pictures. Your choice is remembered.
 - Sends close-ups of the screen from 1080p up, so small text stays readable.
-- One program and one install script for every distribution. There are no .rpm, .deb, Arch, Windows or macOS downloads for now. If you installed one of the Linux packages before, remove it first.
+- One install script for every distribution, and an .rpm for Fedora. There are no .deb, Arch, Windows or macOS downloads for now. If you installed the .deb or Arch package before, remove it before using the script.
 
 Please [report anything that goes wrong](https://github.com/MeghBadonia/glyphlens/issues).
